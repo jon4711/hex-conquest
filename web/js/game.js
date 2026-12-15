@@ -1,4 +1,4 @@
-/* Hex Conquest — Milestone 1–6 rules engine. Whole numbers only. */
+/* Hex Conquest — Milestone 1–7 rules engine. Whole numbers only. */
 window.HCGame = (function () {
   const D = window.HCData, R = D.RULES;
   const SAVE_KEY = "hexconquest.save.v1"; // same key as M1; the save itself carries v:2 and M1 saves are migrated on load
@@ -11,8 +11,8 @@ window.HCGame = (function () {
   function neighbors(k) { const [q, r] = k.split(",").map(Number); return DIRS.map(([dq, dr]) => key(q + dq, r + dr)).filter(n => S.tiles[n]); }
   function isAdjacent(a, b) { return neighbors(a).includes(b); }
 
-  function newGame(heroId, colorKey) {
-    const H = D.HEROES[heroId || "brynn"];
+  // heroSpec: a pre-made hero id ("brynn"), or a made-your-own / saved custom hero { name, cls, portrait, bonus: { stat: 1, ... } }
+  function newGame(heroSpec, colorKey) {
     const board = D.buildBoard();
     const tiles = {};
     Object.keys(board).forEach(k => {
@@ -21,30 +21,145 @@ window.HCGame = (function () {
     });
     tiles[D.HOME].owner = "player"; tiles[D.HOME].s = "home";
     Object.keys(D.STRUCTURES).forEach(k => { if (tiles[k]) { tiles[k].s = D.STRUCTURES[k]; tiles[k].owner = "player"; tiles[k].mission = null; } });
-    const st = H.stats, end = st.endurance;
-    const max = R.gaugeBase + end;
     S = {
-      v: 6, kingDown: null, ringTaken: {}, battle: null, color: D.COLORS[colorKey] ? colorKey : "red", turn: 1, over: null, deathCause: null, ownedCredit: 0, choices: [], enc: null, deck: newDeck(), recruits: [], lastRoll: null, turnReport: null, pendingUpkeep: [], pref: {},
-      hero: {
-        id: H.id, pos: D.HOME, stats: Object.assign({}, st), weaponMight: H.weaponMight || 0,
-        gear: { weapon: H.weaponMight ? { n: H.weaponMight } : null, armor: null, trinket: null },
-        water: max, waterMax: max, food: max, foodMax: max, fatigue: 0, fatigueMax: max,
-        health: R.gaugeBase, healthMax: R.gaugeBase,
-        apMax: end >= 4 ? R.apEndurance4 : R.apBase, ap: end >= 4 ? R.apEndurance4 : R.apBase,
-        xp: 0, gold: R.startGold, soldiers: 0, perks: {}, blessing: 0, from: null, items: [],
-        stock: { lumber: 0, water: 0, stone: 0, ore: 0, food: 0, gems: 0, herbs: 0 }
-      },
+      v: 7, kingDown: null, ringTaken: {}, battle: null, color: D.COLORS[colorKey] ? colorKey : "red", turn: 1, over: null, deathCause: null, ownedCredit: 0, choices: [], enc: null, deck: newDeck(), recruits: [], lastRoll: null, turnReport: null, pendingUpkeep: [], pref: {},
+      allies: [], nextHid: 1,
+      hero: makeHero(heroSpec || "brynn", D.HOME, false),
       tiles, log: []
     };
-    log("Turn 1. " + H.name + " sets out from her home town.");
+    S.hero.hid = 0;
+    const H = heroDef(S.hero);
+    log("Turn 1. " + H.name + " sets out from " + (H.pron || "their") + " home town.");
     save();
     return S;
   }
 
+  // ---------- Milestone 7: heroes ----------
+  const STATS = ["might", "wits", "endurance", "leadership"];
+  // A custom hero's two bonus points: exactly R.customBonusPoints, no more than 1 in the same stat.
+  function bonusReason(bonus) {
+    const b = bonus || {}, keys = Object.keys(b).filter(k => b[k]);
+    if (keys.some(k => !STATS.includes(k) || b[k] !== 1)) return "No more than 1 bonus point in the same stat";
+    if (keys.length !== R.customBonusPoints) return "Pick " + R.customBonusPoints + " bonus points (" + keys.length + " picked)";
+    return null;
+  }
+  function customReason(spec) {
+    if (!spec || typeof spec !== "object") return "No hero";
+    if (!D.CLASSES[spec.cls]) return "Pick a class";
+    if (!spec.name || !String(spec.name).trim()) return "Give your hero a name";
+    if (String(spec.name).trim().length > 24) return "Names are 24 letters at most";
+    if (!spec.portrait) return "Pick a portrait";
+    return bonusReason(spec.bonus);
+  }
+  function customStats(cls, bonus) { const s = { might: 1, wits: 1, endurance: 1, leadership: 1 }; s[D.CLASSES[cls].stat] = 2; STATS.forEach(k => { if (bonus && bonus[k] === 1) s[k] += 1; }); return s; }
+  // A fresh hero at the normal starting values. Recruits have 3 AP a turn.
+  function makeHero(spec, pos, recruit) {
+    const pre = typeof spec === "string" ? (D.HEROES[spec] || D.HEROES.brynn) : null;
+    const cls = pre ? pre.cls : spec.cls, C = D.CLASSES[cls] || D.CLASSES.Warrior;
+    const st = pre ? Object.assign({}, pre.stats) : customStats(cls, spec.bonus);
+    const end = st.endurance, max = R.gaugeBase + end, wm = C.weapon || 0;
+    const ap = recruit ? R.recruitAP : end >= 4 ? R.apEndurance4 : R.apBase;
+    const h = {
+      id: pre ? pre.id : "custom", pos, stats: st, weaponMight: wm,
+      gear: { weapon: wm ? { n: wm } : null, armor: null, trinket: null },
+      water: max, waterMax: max, food: max, foodMax: max, fatigue: 0, fatigueMax: max,
+      health: R.gaugeBase, healthMax: R.gaugeBase, apMax: ap, ap,
+      xp: 0, gold: R.startGold, soldiers: C.soldiers || 0, perks: {}, blessing: 0, from: null, items: [],
+      stock: { lumber: 0, water: 0, stone: 0, ore: 0, food: 0, gems: 0, herbs: 0 }
+    };
+    if (!pre) h.def = { name: String(spec.name).trim(), cls, pron: "their", blurb: "Your own hero.", portrait: spec.portrait, custom: true, cid: spec.cid || null,
+      bonus: Object.assign({}, spec.bonus || {}), stats: customStats(cls, {}), weaponMight: wm, classAbility: C.ability, twistKey: null, twist: null };
+    if (recruit) h.recruit = true;
+    return h;
+  }
+  function heroDef(h) { h = h || S.hero; return h.def || D.HEROES[h.id] || D.HEROES.brynn; }
+  function twist(k) { return heroDef(S.hero).twistKey === k; }
+  function allHeroes() { return [S.hero].concat(S.allies || []); }
+  // Every hero you control, starting hero first, then recruits in the order they joined.
+  function party() { return allHeroes().slice().sort((a, b) => a.hid - b.hid).map(h => ({ hid: h.hid, name: heroDef(h).name, portrait: heroDef(h).portrait, cls: heroDef(h).cls, recruit: !!h.recruit, active: h === S.hero, pos: h.pos, ap: h.ap, apMax: h.apMax, health: h.health, healthMax: h.healthMax, soldiers: h.soldiers })); }
+  // Gold and the stockpile belong to you, not to one hero: they travel with whichever hero you are playing.
+  function shareTo(a, b) { if (a === b) return; b.gold = a.gold; b.stock = Object.assign({}, a.stock); }
+  function withHero(x, fn) { if (!x || x === S.hero) return fn(); const keep = S.hero; shareTo(keep, x); S.hero = x; try { return fn(); } finally { shareTo(x, keep); S.hero = keep; } }
+  function heroAt(k) { return allHeroes().find(x => x.pos === k && !x.fallen) || null; }
+  function switchInfo(hid) {
+    if (S.over) return NO("Game over");
+    if (reportOpen()) return NO("Finish the turn report first");
+    if (busy()) return NO("Finish what you are doing first");
+    if (S.hero.hid === hid) return NO("Already playing this hero");
+    if (!(S.allies || []).some(x => x.hid === hid)) return NO("No such hero");
+    return { ok: true };
+  }
+  function switchHero(hid) {
+    const i = switchInfo(hid); if (!i.ok) return i;
+    const j = S.allies.findIndex(x => x.hid === hid), old = S.hero, nw = S.allies[j];
+    shareTo(old, nw); old.oc = S.ownedCredit; S.ownedCredit = nw.oc || 0;
+    S.allies[j] = old; S.hero = nw;
+    log("Now playing " + heroDef(nw).name + ".");
+    save(); return { ok: true };
+  }
+  // A hero who joins you (H2 Rhea Flint, H3 Kael Ashen, H5 Dara Voss): their own gauges at the usual starting values, 3 AP a turn from next turn.
+  function joinHero(name, withN, pos) {
+    const id = D.RECRUIT_IDS[name]; if (!id) return null;
+    const nh = makeHero(id, pos, true);
+    nh.soldiers = Math.max(nh.soldiers, withN || 0); // Rhea's garrison of 3 = her Commander's 3 soldiers (not 6)
+    nh.ap = 0; nh.hid = S.nextHid++; nh.joined = S.turn;
+    S.allies.push(nh);
+    return nh;
+  }
+  // A recruited hero at 0 Health leaves the game. Their party soldiers stay behind as a unit on a tile you hold (else they scatter).
+  function removeFallen() {
+    const gone = allHeroes().filter(x => x.fallen);
+    if (!gone.length) return [];
+    gone.forEach(x => {
+      const here = S.tiles[x.pos], back = x.from && S.tiles[x.from];
+      const stay = here && here.owner === "player" ? here : back && back.owner === "player" ? back : null;
+      if (x.soldiers > 0 && stay) { addStationed(stay, x.soldiers); log(plural(x.soldiers, "soldier") + " of " + heroDef(x).name + " stay on the " + D.TERRAIN[stay.t].name + "."); }
+    });
+    if (S.hero.fallen) {
+      const j = S.allies.findIndex(x => !x.fallen && !x.recruit) >= 0 ? S.allies.findIndex(x => !x.fallen && !x.recruit) : S.allies.findIndex(x => !x.fallen);
+      const nw = S.allies[j]; shareTo(S.hero, nw); S.allies.splice(j, 1); S.hero = nw; S.ownedCredit = nw.oc || 0;
+    }
+    S.allies = S.allies.filter(x => !x.fallen);
+    return gone.map(x => heroDef(x).name);
+  }
+  // Rowan Hale's Tracker twist: once per turn, look at the top mission card before entering a tile.
+  function topCard() {
+    if (fixedMission) return fixedMission;
+    if (!S.deck || !S.deck.length) { S.deck = newDeck(Object.values(S.tiles).map(t => t.mission).filter(Boolean)); if (!S.deck.length) S.deck = newDeck(); log("The mission deck was reshuffled."); }
+    return S.deck[0];
+  }
+  function peekInfo() {
+    if (!twist("tracker")) return NO("Only Rowan Hale can track (Tracker)");
+    if (S.over) return NO("Game over");
+    if (reportOpen() || busy()) return NO("Finish what you are doing first");
+    if (S.hero.peekTurn === S.turn) return NO("Already looked this turn");
+    return { ok: true };
+  }
+  function peek() {
+    const i = peekInfo(); if (!i.ok) return i;
+    const id = topCard(); S.hero.peekTurn = S.turn; S.hero.peeked = id;
+    log("Tracker: the next mission card is " + D.MISSIONS[id].title + " (" + D.MISSIONS[id].tier + ").");
+    save(); return { ok: true, id, title: D.MISSIONS[id].title, tier: D.MISSIONS[id].tier };
+  }
+  function soldierPrice() { return heroDef(S.hero).soldierPrice || R.shop.soldier; }
+  function marketPrice() { return heroDef(S.hero).marketBuy || R.shop.marketBuy; }
+  function kingFightBonus() { return heroDef(S.hero).kingFightBonus || 0; }
+  // Saved custom heroes live on this device (name, class, portrait, bonus picks); XP, gear, perks and gold reset every game.
+  const HEROES_KEY = "hexconquest.heroes.v1";
+  function customHeroes() { try { const a = JSON.parse(localStorage.getItem(HEROES_KEY) || "[]"); return Array.isArray(a) ? a.filter(x => !customReason(x)) : []; } catch (e) { return []; } }
+  function saveCustomHero(spec) {
+    const why = customReason(spec); if (why) return NO(why);
+    const list = customHeroes(), rec = { cid: spec.cid || ("c" + Date.now().toString(36) + Math.floor(Math.random() * 1e4)), name: String(spec.name).trim(), cls: spec.cls, portrait: spec.portrait, bonus: Object.assign({}, spec.bonus) };
+    const i = list.findIndex(x => x.cid === rec.cid); if (i >= 0) list[i] = rec; else list.push(rec);
+    try { localStorage.setItem(HEROES_KEY, JSON.stringify(list)); } catch (e) { return NO("This device’s storage is full (try a smaller picture)"); }
+    return { ok: true, hero: rec };
+  }
+  function deleteCustomHero(cid) { const list = customHeroes().filter(x => x.cid !== cid); try { localStorage.setItem(HEROES_KEY, JSON.stringify(list)); } catch (e) {} return { ok: true }; }
+
   function log(msg) { S.log.unshift({ turn: S.turn, msg }); if (S.log.length > 40) S.log.length = 40; }
   function save() { checkWin(); try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) { /* storage full or blocked */ } }
   function migrate(s) {
-    if (!s || ![1, 2, 3, 4, 5, 6].includes(s.v) || !s.tiles || !s.hero) return null;
+    if (!s || ![1, 2, 3, 4, 5, 6, 7].includes(s.v) || !s.tiles || !s.hero) return null;
     if (s.v === 1) { // Milestone 1 save -> Milestone 2
       Object.keys(s.tiles).forEach(k => { const t = s.tiles[k]; t.soldiers = t.soldiers || 0; t.troops = t.ring === 1 && t.owner === "king" ? R.ringTroops : 0; });
       s.deathCause = s.over ? "Fell in a fight." : null; s.turnReport = null; s.pendingUpkeep = []; s.pref = {}; s.v = 2;
@@ -75,10 +190,20 @@ window.HCGame = (function () {
       s.kingDown = null; s.ringTaken = {}; s.battle = null; s.hero.items = s.hero.items || [];
       s.v = 6;
     }
+    if (s.v === 6) { // Milestone 6 save -> Milestone 7: recruited heroes become playable second heroes
+      s.hero.hid = 0; s.allies = []; s.nextHid = 1;
+      (s.recruits || []).forEach(r => {
+        const id = D.RECRUIT_IDS[r.name]; if (!id || r.joined) return;
+        const nh = makeHero(id, s.hero.pos, true); nh.soldiers = Math.max(nh.soldiers, r.with || 0); nh.hid = s.nextHid++; nh.joined = r.turn || s.turn;
+        s.allies.push(nh); r.joined = true;
+      });
+      s.v = 7;
+    }
     return s;
   }
   function load() { try { const raw = localStorage.getItem(SAVE_KEY); if (!raw) return null; const s = migrate(JSON.parse(raw)); if (!s) return null; S = s; return S; } catch (e) { return null; } }
   function hasSave() { try { const s = migrate(JSON.parse(localStorage.getItem(SAVE_KEY) || "null")); return !!(s && !s.over); } catch (e) { return false; } }
+  function savedSummary() { try { const s = migrate(JSON.parse(localStorage.getItem(SAVE_KEY) || "null")); if (!s || s.over) return null; const st = [s.hero].concat(s.allies || []).find(x => !x.hid) || s.hero, H = st.def || D.HEROES[st.id] || D.HEROES.brynn; return { name: H.name, cls: H.cls, portrait: H.portrait, turn: s.turn, owned: Object.values(s.tiles).filter(t => t.owner === "player").length, allies: (s.allies || []).length }; } catch (e) { return null; } }
   function clearSave() { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} }
 
   const hero = () => S.hero;
@@ -90,7 +215,7 @@ window.HCGame = (function () {
   function playerColor() { return D.COLORS[S.color] || D.COLORS.red; }
   function fatiguePenalty() { return S.hero.fatigue >= R.fatiguePenaltyAt ? 1 : 0; }
   function exhausted() { return S.hero.fatigue >= S.hero.fatigueMax; }
-  function combatMight() { return S.hero.stats.might + S.hero.weaponMight; }
+  function combatMight(sold) { return S.hero.stats.might + S.hero.weaponMight + (sold === 0 && twist("pitfighter") ? 1 : 0); } // Garrick: +1 Might in a fight with no soldiers
 
   // What would it cost to move the hero into tile k? Returns {ok, ap, water, reason}
   function reportOpen() { return !!(S.turnReport && S.turnReport.open); }
@@ -107,7 +232,8 @@ window.HCGame = (function () {
     const owned = t.owner === "player";
     if (!owned && h.water <= 0) return { ok: false, reason: "No Water: can’t enter unowned land" };
     const base = owned ? (S.ownedCredit > 0 ? 0 : 1) : R.unownedMoveAP;
-    const ap = base + (T.rough && !(h.perks && h.perks.pathfinder) ? R.roughExtraAP : 0); // Pathfinder: no extra AP for rough terrain
+    const ranger = heroDef(h).cls === "Ranger" && (t.t === "forest" || t.t === "hills"); // Ranger class: no extra AP into Forest or Hills
+    const ap = base + (T.rough && !(h.perks && h.perks.pathfinder) && !ranger ? R.roughExtraAP : 0); // Pathfinder: no extra AP for rough terrain
     const water = ap + (T.extraWater || 0);
     if (h.ap < ap) return { ok: false, ap, water, reason: "Needs " + ap + " AP" };
     return { ok: true, ap, water, base, owned };
@@ -125,6 +251,10 @@ window.HCGame = (function () {
     if (info.ap === 0) notes.push("free (second owned-tile move on the same AP)");
     else notes.push("−" + info.ap + " AP, −" + info.water + " Water");
     if (T.rough && h.stats.endurance < R.roughFatigueEnduranceImmune) { h.fatigue = Math.min(h.fatigueMax, h.fatigue + 1); notes.push("+1 Fatigue (rough)"); }
+    if (t.t === "forest" && twist("forager") && h.forageTurn !== S.turn) { // Lira: +1 Food the first time she enters a Forest each turn
+      h.forageTurn = S.turn;
+      if (h.food < h.foodMax) { h.food += 1; notes.push("+1 Food (Forager)"); } else { h.stock.food = (h.stock.food || 0) + 1; notes.push("+1 Food to the stockpile (Forager; the gauge is full)"); }
+    }
     let event = null;
     if (T.sickness) {
       const a = d6(), b = d6(), pen = fatiguePenalty(), total = a + b + h.stats.endurance - pen;
@@ -190,9 +320,9 @@ window.HCGame = (function () {
     if (e.done) return v;
     if (e.fight) {
       const f = e.fight, sold = fightSoldiers(f), bonus = (f.round === 0 ? f.firstBonus : 0) + bl;
-      const mod = combatMight() + sold + f.sheriff + bonus - pen;
+      const mod = combatMight(sold) + sold + f.sheriff + bonus - pen;
       v.fight = Object.assign({}, f, { soldiersNow: sold, mod, need: Math.max(2, f.target - mod), chance: chance(mod, f.target), canRoll: f.status === "ready" || f.status === "missed",
-        canRetreat: f.status === "missed" && !f.single, retreatTo: retreatTile(), modParts: { might: combatMight(), soldiers: sold, sheriff: f.sheriff, bonus, penalty: pen } });
+        canRetreat: f.status === "missed" && !f.single, retreatTo: retreatTile(), modParts: { might: combatMight(sold), soldiers: sold, sheriff: f.sheriff, bonus, penalty: pen } });
       return v;
     }
     const nd = node();
@@ -205,7 +335,7 @@ window.HCGame = (function () {
         out.desc = STAT_LABEL[act.check] + " check vs " + target; out.odds = { mod, need: Math.max(2, target - mod), chance: chance(mod, target) };
       } else if (act.fight) {
         const fo = act.fight, target = val(fo.target, c) || M.challenge, sold = fo.noSoldiers ? 0 : Math.min(h.soldiers, leadershipCap());
-        const mod = combatMight() + sold + (fo.sheriff || 0) + (fo.firstBonus || 0) + bl - pen - 0;
+        const mod = combatMight(sold) + sold + (fo.sheriff || 0) + (fo.firstBonus || 0) + bl - pen - 0;
         out.desc = M.rounds ? "Combat in rounds vs " + target + " · each miss costs " + M.loss + (M.loss > 1 ? " soldiers" : " soldier") + " (then Health)" : "Combat check vs " + target + " (one roll)" + (fo.noSoldiers ? " · no soldiers" : "");
         out.odds = { mod, need: Math.max(2, target - mod), chance: chance(mod, target), perRound: M.rounds };
       }
@@ -237,7 +367,7 @@ window.HCGame = (function () {
       const target = val(act.target, c) || M.challenge, a = d6(), b = d6(), pen = fatiguePenalty(), bl = takeBlessing();
       const total = a + b + statVal(act.check) + bl - pen;
       let pass = total >= target, note = "";
-      if (!pass && act.recruit && D.HEROES[S.hero.id].cls === "Diplomat" && total === target - 1) { pass = true; note = " (Diplomat: a miss by 1 counts on a recruit check)"; }
+      if (!pass && act.recruit && heroDef(S.hero).cls === "Diplomat" && total === target - 1) { pass = true; note = " (Diplomat: a miss by 1 counts on a recruit check)"; }
       e.trail.push({ kind: "check", label: o.label, stat: STAT_LABEL[act.check], dice: [a, b], mod: statVal(act.check), bonus: bl, penalty: pen, total, target, pass, note });
       S.lastRoll = e.trail[e.trail.length - 1];
       log(M.title + ": " + o.label + " — " + STAT_LABEL[act.check] + " " + total + " vs " + target + (pass ? " — success." : " — failed.") + note);
@@ -277,14 +407,15 @@ window.HCGame = (function () {
 
   // Lose n: armor (this fight's budget) first, then the sheriff's soldiers, then your soldiers, then Health. hpOnly skips soldiers.
   function fightLoss(n, out, hpOnly) {
-    const h = S.hero, f = S.enc && S.enc.fight; const c = { armor: 0, sheriff: 0, soldier: 0, health: 0 };
+    const h = S.hero, f = S.enc && S.enc.fight; const c = { armor: 0, sheriff: 0, soldier: 0, health: 0, vet: 0 };
     for (let k = 0; k < n; k++) {
       if (f && f.armorLeft > 0) { f.armorLeft--; c.armor++; }
       else if (!hpOnly && f && f.sheriff > 0) { f.sheriff--; c.sheriff++; }
-      else if (!hpOnly && h.soldiers > 0) { h.soldiers--; c.soldier++; }
+      else if (!hpOnly && h.soldiers > 0) { if (f && twist("veteran") && !f.vet) { f.vet = true; c.vet++; } else { h.soldiers--; c.soldier++; } } // Torvald: the first soldier loss in each fight is ignored
       else { h.health = Math.max(0, h.health - 1); c.health++; }
     }
     if (c.armor) out.push("Armor blocked " + c.armor + " loss" + (c.armor > 1 ? "es" : ""));
+    if (c.vet) out.push("Veteran: the first soldier loss is ignored");
     if (c.sheriff) out.push("−" + c.sheriff + " sheriff’s soldier" + (c.sheriff > 1 ? "s" : ""));
     if (c.soldier) out.push("−" + c.soldier + " soldier" + (c.soldier > 1 ? "s" : ""));
     if (c.health) out.push("−" + c.health + " Health");
@@ -294,7 +425,7 @@ window.HCGame = (function () {
   function checkDeath() {
     const h = S.hero;
     if (h.health > 0) return false;
-    return heroDown(D.HEROES[h.id].name + " fell" + (S.enc ? " during " + D.MISSIONS[S.enc.id].title : S.battle ? (S.battle.kind === "king" ? " fighting the king" : " attacking the king’s ring") : "") + ".");
+    return heroDown(heroDef(h).name + " fell" + (S.enc ? " during " + D.MISSIONS[S.enc.id].title : S.battle ? (S.battle.kind === "king" ? " fighting the king" : " attacking the king’s ring") : "") + ".");
   }
 
   function fightRoll() {
@@ -302,9 +433,9 @@ window.HCGame = (function () {
     const h = S.hero, M = D.MISSIONS[e.id];
     f.round += 1;
     const a = d6(), b = d6(), pen = fatiguePenalty(), sold = fightSoldiers(f), bonus = (f.round === 1 ? f.firstBonus : 0) + takeBlessing();
-    const total = a + b + combatMight() + sold + f.sheriff + bonus - pen;
+    const total = a + b + combatMight(sold) + sold + f.sheriff + bonus - pen;
     const hit = total >= f.target;
-    const r = { round: f.round, dice: [a, b], might: combatMight(), soldiers: sold, sheriff: f.sheriff, bonus, penalty: pen, total, target: f.target, hit, losses: [] };
+    const r = { round: f.round, dice: [a, b], might: combatMight(sold), soldiers: sold, sheriff: f.sheriff, bonus, penalty: pen, total, target: f.target, hit, losses: [] };
     f.rolls.push(r); S.lastRoll = r;
     if (hit) { f.status = "won"; log(M.title + ": round " + f.round + " — " + total + " vs " + f.target + ", victory!"); finishFight(true); }
     else if (f.single) { f.status = "lost"; log(M.title + ": rolled " + total + " vs " + f.target + " — failed."); finishFight(false); }
@@ -395,7 +526,7 @@ window.HCGame = (function () {
       if (g.gear) gainGear(g.gear, out);
       if (g.res) out.push(gainResource(g.res));
       if (g.blessing) { h.blessing = 1; out.push("Blessing: +1 on your next check or combat roll"); }
-      if (g.recruit) { S.recruits.push({ name: g.recruit, with: g.with || 0, turn: S.turn }); out.push(g.recruit + " joins your cause" + (g.with ? " with " + g.with + " soldiers" : "") + " (playable as a second hero from Milestone 7)"); }
+      if (g.recruit) { S.recruits.push({ name: g.recruit, with: g.with || 0, turn: S.turn, joined: true }); const nh = joinHero(g.recruit, g.with || 0, S.enc ? S.enc.tile : h.pos); out.push(g.recruit + " joins you as a second hero" + (nh && nh.soldiers ? " with " + plural(nh.soldiers, "soldier") : "") + " (3 AP a turn, from next turn)"); }
       if (g.choose) S.choices.push({ title: g.choose.title, opts: g.choose.opts });
     });
   }
@@ -423,7 +554,7 @@ window.HCGame = (function () {
   function encounterClose() {
     if (!S.enc || !S.enc.done) return { ok: false, reason: "The mission is not finished" };
     if (S.choices.length) return { ok: false, reason: "Choose your reward first" };
-    S.enc = null; save(); return { ok: true };
+    S.enc = null; const gone = removeFallen(); save(); return { ok: true, gone };
   }
 
   // ---------- Milestone 4: XP ----------
@@ -445,7 +576,7 @@ window.HCGame = (function () {
       h.stats[what] += 1;
       if (what === "endurance") {
         h.waterMax += 1; h.foodMax += 1; h.fatigueMax += 1; h.water += 1; h.food += 1;
-        h.apMax = h.stats.endurance >= 4 ? R.apEndurance4 : R.apBase;
+        h.apMax = h.recruit ? R.recruitAP : h.stats.endurance >= 4 ? R.apEndurance4 : R.apBase; // a recruited hero keeps 3 AP
       }
       log("Raised " + STAT_LABEL[what] + " to " + h.stats[what] + " (−" + R.xpCost + " XP).");
     }
@@ -461,7 +592,7 @@ window.HCGame = (function () {
   function towerBonus(k) { const near = [k].concat(neighbors(k)); return near.some(n => S.tiles[n].owner === "player" && S.tiles[n].s === "watchtower") ? R.build.watchtower.def : 0; }
   function fortBonus(t) { return t.s === "fortress" ? R.build.fortress.def : 0; }
   function terrainDefense(t) { return D.TERRAIN[t.t].defBonus || 0; }
-  function isOccupied(k) { const t = S.tiles[k]; return t.soldiers > 0 || S.hero.pos === k; }
+  function isOccupied(k) { const t = S.tiles[k]; return t.soldiers > 0 || !!heroAt(k); }
   function kingAttackers(k) { return neighbors(k).filter(n => S.tiles[n].ring === 1 && S.tiles[n].owner === "king"); }
 
   // What the king's ring will do to tile k at the end of the turn
@@ -484,7 +615,7 @@ window.HCGame = (function () {
         const a = { from: D.TERRAIN[from.t].name, tile: T.name, key: k, king: { die: kd, bonus: R.kingAttackBonus, total: kingTotal }, bonus: di.bonus, occupied: di.occupied };
         let defTotal;
         if (di.occupied) {
-          const x = d6(), y = d6(), pen = (h.pos === k && fatiguePenalty()) ? 1 : 0;
+          const hx = heroAt(k), x = d6(), y = d6(), pen = hx && withHero(hx, () => fatiguePenalty()) ? 1 : 0;
           defTotal = x + y + di.bonus - pen; a.dice = [x, y]; a.penalty = pen;
         } else defTotal = di.fixed;
         a.defense = defTotal;
@@ -492,11 +623,11 @@ window.HCGame = (function () {
         if (!a.kingWins) { a.result = "held"; log("King’s " + a.from + " attacked your " + T.name + ": " + kingTotal + " vs " + defTotal + " — held."); }
         else if (!di.occupied) { if (t.ring === 1) { t.owner = "king"; t.troops = 1; } else t.owner = null; t.unexplored = false; a.result = "lost"; log("King’s " + a.from + " took your undefended " + T.name + " (" + kingTotal + " vs " + defTotal + ")."); }
         else if (t.soldiers > 0) { t.soldiers -= 1; a.result = "soldier"; log("King’s " + a.from + " beat your guard on the " + T.name + ": −1 soldier (" + kingTotal + " vs " + defTotal + ")."); }
-        else if (h.pos === k && armorBlocks() > 0) { a.result = "armor"; log("King’s " + a.from + " beat you on the " + T.name + ", but your armor blocked the loss (" + kingTotal + " vs " + defTotal + ")."); }
-        else if (h.pos === k && h.soldiers > 0) { h.soldiers -= 1; a.result = "soldier"; log("King’s " + a.from + " beat you on the " + T.name + ": −1 soldier (" + kingTotal + " vs " + defTotal + ")."); }
-        else if (R.heroAloneLosesHealth) {
-          h.health = Math.max(0, h.health - 1); a.result = "health"; log("King’s " + a.from + " beat you on the " + T.name + ": −1 Health (" + kingTotal + " vs " + defTotal + ").");
-          if (h.health <= 0) heroDown("Cut down by the king’s troops on the " + T.name + ".");
+        else if (heroAt(k) && withHero(heroAt(k), () => armorBlocks()) > 0) { a.result = "armor"; log("King’s " + a.from + " beat you on the " + T.name + ", but your armor blocked the loss (" + kingTotal + " vs " + defTotal + ")."); }
+        else if (heroAt(k) && heroAt(k).soldiers > 0) { heroAt(k).soldiers -= 1; a.result = "soldier"; log("King’s " + a.from + " beat you on the " + T.name + ": −1 soldier (" + kingTotal + " vs " + defTotal + ")."); }
+        else if (R.heroAloneLosesHealth && heroAt(k)) {
+          const hx = heroAt(k); hx.health = Math.max(0, hx.health - 1); a.result = "health"; log("King’s " + a.from + " beat you on the " + T.name + ": −1 Health (" + kingTotal + " vs " + defTotal + ").");
+          if (hx.health <= 0) withHero(hx, () => heroDown("Cut down by the king’s troops on the " + T.name + "."));
         } else { a.result = "held"; }
         out.push(a);
       });
@@ -526,13 +657,20 @@ window.HCGame = (function () {
       else { const pick = S.pref[k] && res.includes(S.pref[k]) ? S.pref[k] : res[0]; S.pendingUpkeep.push({ tile: k, name: T.name, options: res.slice(), pick }); }
     });
     if (S.tiles[D.HOME].owner === "player") { h.gold += R.homeGold; up.gold = R.homeGold; }
-    h.food = Math.max(0, h.food - R.foodDropPerTurn); up.foodTo = h.food;
-    if (h.food === 0) { h.health = Math.max(0, h.health - R.hungerDamage); up.hunger.push("Food is at 0: −" + R.hungerDamage + " Health"); }
-    if (h.water === 0 && (R.hungerStacks || h.food !== 0)) { h.health = Math.max(0, h.health - R.hungerDamage); up.hunger.push("Water is at 0: −" + R.hungerDamage + " Health"); }
+    // every hero you control eats: Food −1, and Food or Water at 0 costs Health (recruits too)
+    up.party = [];
+    allHeroes().slice().sort((a, b) => a.hid - b.hid).forEach(x => withHero(x, () => {
+      const hh = S.hero, me = hh === h, pre = me ? "" : heroDef(hh).name + ": ", from = hh.food;
+      hh.food = Math.max(0, hh.food - R.foodDropPerTurn);
+      if (me) up.foodTo = hh.food; else up.party.push({ name: heroDef(hh).name, foodFrom: from, foodTo: hh.food });
+      if (hh.food === 0) { hh.health = Math.max(0, hh.health - R.hungerDamage); up.hunger.push(pre + "Food is at 0: −" + R.hungerDamage + " Health"); }
+      if (hh.water === 0 && (R.hungerStacks || hh.food !== 0)) { hh.health = Math.max(0, hh.health - R.hungerDamage); up.hunger.push(pre + "Water is at 0: −" + R.hungerDamage + " Health"); }
+      if (hh.health <= 0) heroDown(hh.food === 0 && hh.water === 0 ? "Died of hunger and thirst." : hh.food === 0 ? "Died of hunger." : "Died of thirst.");
+    }));
     if (!S.kingDown && S.turn > 1 && (S.turn - 1) % R.refillEveryTurns === 0) {
       ringTiles().forEach(k => { S.tiles[k].troops = R.ringTroops; }); up.refill = true;
     }
-    if (h.health <= 0) heroDown(h.food === 0 && h.water === 0 ? "Died of hunger and thirst." : h.food === 0 ? "Died of hunger." : "Died of thirst.");
+    const gone = removeFallen(); if (gone.length) up.gone = gone;
     return up;
   }
 
@@ -540,9 +678,10 @@ window.HCGame = (function () {
     if (S.over || busy() || reportOpen()) return null;
     const ended = S.turn;
     const attacks = kingAttack();
-    const report = { turn: ended + 1, ended, attacks, upkeep: null, open: true };
+    const fell = removeFallen();
+    const report = { turn: ended + 1, ended, attacks, upkeep: null, open: true, fell };
     if (!S.over) {
-      S.turn += 1; S.hero.ap = S.hero.apMax; S.ownedCredit = 0; S.lastRoll = null;
+      S.turn += 1; allHeroes().forEach(x => { x.ap = x.apMax; x.oc = 0; }); S.ownedCredit = 0; S.lastRoll = null;
       log("Turn " + S.turn + " begins.");
       report.upkeep = upkeep();
       Object.values(S.tiles).forEach(t => { t.uap = t.soldiers > 0 ? R.unitAP : 0; t.ucr = 0; }); // every detached unit: 2 AP this turn
@@ -601,7 +740,7 @@ window.HCGame = (function () {
     return s === "camp" ? "camp" : s === "home" || s === "town" ? "town" : s === "fortress" ? "fort" : null;
   }
   const NO = reason => ({ ok: false, reason });
-  function gearPrice(slot, item) { const H = D.HEROES[S.hero.id]; return Math.max(0, item.price - ((H.discount && H.discount[slot]) || 0)); }
+  function gearPrice(slot, item) { const H = heroDef(S.hero); return Math.max(0, item.price - ((H.discount && H.discount[slot]) || 0)); }
   function hiredHere() { const t = here(); return t.hired && t.hired.turn === S.turn ? t.hired.n : 0; }
   function afford(price) { return S.hero.gold >= price ? null : "Not enough gold (needs " + price + ")"; }
 
@@ -643,15 +782,15 @@ window.HCGame = (function () {
     if (sk !== "town" && sk !== "fort") return NO("Soldiers are hired in towns and at your fortress");
     if (hiredHere() >= lim) return NO((sk === "fort" ? "Your fortress" : "This town") + " has hired out " + lim + " soldiers this turn");
     if (h.soldiers >= leadershipCap()) return NO("Your party is at its Leadership cap (" + leadershipCap() + ")");
-    const e = afford(P.soldier); if (e) return NO(e);
+    const e = afford(soldierPrice()); if (e) return NO(e);
     return { ok: true };
   }
   function hire() {
     const i = hireInfo(); if (!i.ok) return i;
     const h = S.hero, t = here();
-    h.gold -= R.shop.soldier; h.soldiers += 1;
+    const price = soldierPrice(); h.gold -= price; h.soldiers += 1;
     t.hired = { turn: S.turn, n: hiredHere() + 1 };
-    log("Hired a soldier (−" + R.shop.soldier + " gold). " + t.hired.n + " of " + (t.s === "fortress" ? R.build.fortress.hire : R.shop.hirePerTownPerTurn) + " hired here this turn.");
+    log("Hired a soldier (−" + price + " gold" + (price < R.shop.soldier ? ", Militia Captain" : "") + "). " + t.hired.n + " of " + (t.s === "fortress" ? R.build.fortress.hire : R.shop.hirePerTownPerTurn) + " hired here this turn.");
     save(); return { ok: true };
   }
 
@@ -694,8 +833,8 @@ window.HCGame = (function () {
     const h = S.hero;
     if (shopKind() !== "town") return NO("The market is in towns only");
     if (!BUYABLE.includes(r)) return NO("Not for sale");
-    const e = afford(R.shop.marketBuy); if (e) return NO(e);
-    h.gold -= R.shop.marketBuy; h.stock[r] = (h.stock[r] || 0) + 1; log("Bought 1 " + D.RES_LABEL[r] + " at the market (−" + R.shop.marketBuy + " gold).");
+    const price = marketPrice(), e = afford(price); if (e) return NO(e);
+    h.gold -= price; h.stock[r] = (h.stock[r] || 0) + 1; log("Bought 1 " + D.RES_LABEL[r] + " at the market (−" + price + " gold" + (price < R.shop.marketBuy ? ", Haggler" : "") + ").");
     save(); return { ok: true };
   }
 
@@ -724,11 +863,15 @@ window.HCGame = (function () {
     const h = S.hero;
     if (h.items && h.items.includes("phoenix")) { // Phoenix Feather (rare item, Milestone 8): restore to full instead of dying
       h.items.splice(h.items.indexOf("phoenix"), 1); h.health = h.healthMax;
-      log("The Phoenix Feather burns away: " + D.HEROES[h.id].name + " is restored to full Health.");
+      log("The Phoenix Feather burns away: " + heroDef(h).name + " is restored to full Health.");
       S.phoenixUsed = S.turn; return false;
     }
+    if (h.recruit) { // a recruited hero at 0 Health leaves the game; you are not eliminated
+      if (!h.fallen) { h.fallen = true; h.health = 0; log(heroDef(h).name + " has fallen and leaves the game. You play on."); }
+      return true;
+    }
     if (S.over) return true;
-    S.over = "dead"; S.deathCause = cause; log(D.HEROES[h.id].name + " has fallen. Solo game lost.");
+    S.over = "dead"; S.deathCause = cause; S.deathPortrait = heroDef(h).portrait; S.deathName = heroDef(h).name; log(heroDef(h).name + " has fallen. Solo game lost.");
     return true;
   }
   function checkWin() {
@@ -765,8 +908,9 @@ window.HCGame = (function () {
     if (exhausted()) return NO("Too tired — rest first");
     if (h.ap < R.missionAP) return NO("Needs " + R.missionAP + " AP");
     const boat = waterNoBridge(h.pos) || (!king && waterNoBridge(k)) ? R.boatAttackPenalty : 0; // −1 crossing a river by boat
-    const mod = combatMight() + Math.min(h.soldiers, leadershipCap()) + (h.blessing ? 1 : 0) - fatiguePenalty() - boat;
-    return { ok: true, king, target, parts, boat, mod, need: Math.max(2, target - mod), chance: chance(mod, target), troops: king ? 0 : t.troops, loss: R.hardLoss };
+    const sold = Math.min(h.soldiers, leadershipCap()), court = kingFightBonus();
+    const mod = combatMight(sold) + sold + (h.blessing ? 1 : 0) + court - fatiguePenalty() - boat;
+    return { ok: true, king, target, parts, boat, court, mod, need: Math.max(2, target - mod), chance: chance(mod, target), troops: king ? 0 : t.troops, loss: R.hardLoss };
   }
   function attackStart(k) {
     const i = attackInfo(k); if (!i.ok) return i;
@@ -781,14 +925,15 @@ window.HCGame = (function () {
   function battleView() {
     const b = S.battle; if (!b) return null;
     const h = S.hero, sold = Math.min(h.soldiers, leadershipCap()), pen = fatiguePenalty(), bl = h.blessing ? 1 : 0;
-    const mod = combatMight() + sold + bl - pen - b.boat;
+    const court = kingFightBonus(), mod = combatMight(sold) + sold + bl + court - pen - b.boat;
     return Object.assign({}, b, { troops: b.kind === "ring" ? S.tiles[b.tile].troops : 0, mod, soldiersNow: sold, need: Math.max(2, b.target - mod), chance: chance(mod, b.target),
-      canRoll: b.status === "ready" || b.status === "pressing", canRetreat: b.status === "pressing", modParts: { might: combatMight(), soldiers: sold, bonus: bl, penalty: pen, boat: b.boat } });
+      canRoll: b.status === "ready" || b.status === "pressing", canRetreat: b.status === "pressing", modParts: { might: combatMight(sold), court, soldiers: sold, bonus: bl, penalty: pen, boat: b.boat } });
   }
   function battleLoss(n, out) {
-    const h = S.hero, b = S.battle, c = { armor: 0, soldier: 0, health: 0 };
-    for (let k = 0; k < n; k++) { if (b.armorLeft > 0) { b.armorLeft--; c.armor++; } else if (h.soldiers > 0) { h.soldiers--; c.soldier++; } else { h.health = Math.max(0, h.health - 1); c.health++; } }
+    const h = S.hero, b = S.battle, c = { armor: 0, soldier: 0, health: 0, vet: 0 };
+    for (let k = 0; k < n; k++) { if (b.armorLeft > 0) { b.armorLeft--; c.armor++; } else if (h.soldiers > 0) { if (twist("veteran") && !b.vet) { b.vet = true; c.vet++; } else { h.soldiers--; c.soldier++; } } else { h.health = Math.max(0, h.health - 1); c.health++; } }
     if (c.armor) out.push("Armor blocked " + c.armor + " loss" + (c.armor > 1 ? "es" : ""));
+    if (c.vet) out.push("Veteran: the first soldier loss is ignored");
     if (c.soldier) out.push("−" + c.soldier + " soldier" + (c.soldier > 1 ? "s" : ""));
     if (c.health) out.push("−" + c.health + " Health");
   }
@@ -797,8 +942,8 @@ window.HCGame = (function () {
     const h = S.hero, t = S.tiles[b.tile];
     b.round += 1;
     const a = d6(), c = d6(), pen = fatiguePenalty(), sold = Math.min(h.soldiers, leadershipCap()), bonus = takeBlessing();
-    const total = a + c + combatMight() + sold + bonus - pen - b.boat, hit = total >= b.target;
-    const r = { round: b.round, dice: [a, c], might: combatMight(), soldiers: sold, bonus, penalty: pen, boat: b.boat, total, target: b.target, hit, losses: [], troopsLeft: null };
+    const court = kingFightBonus(), total = a + c + combatMight(sold) + sold + bonus + court - pen - b.boat, hit = total >= b.target;
+    const r = { round: b.round, dice: [a, c], might: combatMight(sold), court, soldiers: sold, bonus, penalty: pen, boat: b.boat, total, target: b.target, hit, losses: [], troopsLeft: null };
     b.rolls.push(r); S.lastRoll = r;
     if (hit) {
       if (b.kind === "king") { kingFalls(); }
@@ -849,7 +994,7 @@ window.HCGame = (function () {
     log((b.kind === "king" ? "Fell back from the fortress" : "Broke off the attack on the " + D.TERRAIN[S.tiles[b.tile].t].name) + " after round " + b.round + ".");
     endBattle("retreated"); save(); return { ok: true };
   }
-  function battleClose() { if (!S.battle || !S.battle.done) return NO("The fight is not over"); S.battle = null; save(); return { ok: true }; }
+  function battleClose() { if (!S.battle || !S.battle.done) return NO("The fight is not over"); S.battle = null; const gone = removeFallen(); save(); return { ok: true, gone }; }
   // A detached unit attacking a ring tile: 2 AP (its whole turn), one roll of 1d6 + soldiers vs 14 + terrain. Hit: −1 troop (0 = taken). Miss: −2 soldiers.
   function ringUnitAttackInfo(from, to, n) {
     const a = S.tiles[from], t = S.tiles[to];
@@ -1012,6 +1157,7 @@ window.HCGame = (function () {
 
   return {
     newGame, load, save, hasSave, clearSave, get state() { return S; }, hero, neighbors, isAdjacent,
+    heroDef, party, switchInfo, switchHero, peekInfo, peek, soldierPrice, marketPrice, customHeroes, saveCustomHero, deleteCustomHero, customReason, bonusReason, customStats, savedSummary,
     moveInfo, move, attemptInfo, attackInfo, attackStart, battleView, battleRoll, battleRetreat, battleClose, ownedSelectable, kingRingHeld, ringAll, unitMoveInfo, unitMove, detachInfo, detach, pickUpInfo, pickUp, buildInfo, build, BUILD_ORDER, unitsList, hasBoat, garrisonTarget, houses, encounterStart, encounterView, encounterChoose, fightRoll, fightRetreat, encounterClose, chooseReward, chooseResource, busy, xpInfo, spendXP, XP_OPTS, chance, statVal, endTurn, beginTurn, setPick, restInfo, rest, shopKind, buySupply, inn, hireInfo, hire, gearOffer, buyGear, marketSell, marketBuy, hiredHere, witsTotal, playerColor, structHere, BUYABLE, useInfo, use, defenseInfo, upkeepPreview, reportOpen, combatMight, leadershipCap, fatiguePenalty, exhausted, ownedCount,
     _forceDice(arr) { forced.push.apply(forced, arr); },
     _fixMission(id) { fixedMission = id || null; try { if (id) localStorage.setItem("hexconquest.test.fixMission", id); else localStorage.removeItem("hexconquest.test.fixMission"); } catch (e) { /* no storage */ } },

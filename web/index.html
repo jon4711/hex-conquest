@@ -16,29 +16,65 @@
     <div class="title-wrap">
       <img class="title-fortress" src="assets/tiles/fortress.webp" alt="">
       <h1>Hex Conquest</h1>
-      <p class="subtitle">Milestone 6 · The king and winning</p>
+      <p class="subtitle">Milestone 7 · Heroes</p>
       <div class="menu">
         <button id="btn-continue" class="big hidden">Continue</button>
+        <p id="continue-note" class="continue-note hidden"></p>
         <button id="btn-new" class="big primary">New Game</button>
         <button id="btn-help" class="big ghost">How to Play</button>
       </div>
     </div>
   </section>
 
-  <!-- Hero intro -->
+  <!-- Setup: choose a hero (pre-made, saved custom, or make your own) and a colour -->
   <section id="screen-intro" class="screen">
-    <div class="intro">
-      <div class="portrait-frame"><img id="intro-portrait" alt=""></div>
-      <div class="intro-text">
-        <p class="eyebrow">Your hero</p>
-        <h2 id="intro-name"></h2>
-        <p id="intro-class" class="cls"></p>
-        <div id="intro-stats" class="stat-grid"></div>
-        <p id="intro-ability" class="small"></p>
-        <p id="intro-twist" class="small muted"></p>
-        <div class="colorrow"><span class="eyebrow">Your colour</span><div id="color-pick" class="swatches"></div><span id="color-name" class="cname"></span></div>
-        <p class="small">Leave your home town, step onto unclaimed land, and beat its mission to claim it. Each turn you have <b>4 action points</b>. Moving costs Water.</p>
-        <div class="row"><button id="btn-begin" class="big primary">Begin</button><button id="btn-intro-back" class="big ghost">Back</button></div>
+    <div class="setup">
+      <div class="setup-left">
+        <p class="eyebrow">Choose your hero</p>
+        <div id="hero-grid" class="hero-grid"></div>
+        <p class="eyebrow gap-top">Your saved heroes <span class="muted small">· kept on this device</span></p>
+        <div id="custom-grid" class="hero-grid custom"></div>
+      </div>
+      <div class="setup-right">
+        <div class="portrait-frame"><img id="intro-portrait" alt=""></div>
+        <div class="intro-text">
+          <p class="eyebrow" id="intro-eyebrow">Your hero</p>
+          <h2 id="intro-name"></h2>
+          <p id="intro-class" class="cls"></p>
+          <div id="intro-stats" class="stat-grid"></div>
+          <p id="intro-ability" class="small"></p>
+          <p id="intro-twist" class="small muted"></p>
+          <div class="colorrow"><span class="eyebrow">Your colour</span><div id="color-pick" class="swatches"></div><span id="color-name" class="cname"></span></div>
+          <div class="row"><button id="btn-begin" class="big primary">Begin</button><button id="btn-intro-back" class="big ghost">Back</button><button id="btn-del-hero" class="big ghost hidden">Delete hero</button></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Make your own hero -->
+  <section id="screen-create" class="screen">
+    <div class="create">
+      <div class="create-left">
+        <div class="portrait-frame"><img id="cr-portrait" alt=""><canvas id="cr-canvas" width="360" height="480" class="hidden"></canvas></div>
+        <div id="cr-crop" class="crop hidden">
+          <p class="small">Drag the picture to frame it (3:4).</p>
+          <label class="small">Zoom <input id="cr-zoom" type="range" min="100" max="300" value="100"></label>
+          <button id="btn-cr-crop" class="primary">Use this picture</button>
+        </div>
+      </div>
+      <div class="create-right">
+        <p class="eyebrow">Make your own hero</p>
+        <label class="cr-name">Name <input id="cr-name" maxlength="24" placeholder="Your hero’s name" autocomplete="off"></label>
+        <p class="eyebrow gap-top">Class</p>
+        <div id="cr-classes" class="cr-classes"></div>
+        <p class="eyebrow gap-top">Portrait</p>
+        <div id="cr-portraits" class="cr-portraits"></div>
+        <input id="cr-file" type="file" accept="image/*" class="hidden">
+        <p class="eyebrow gap-top">2 bonus points <span class="muted small">· no more than 1 in the same stat</span></p>
+        <div id="cr-bonus" class="stat-grid cr-bonus"></div>
+        <p id="cr-ability" class="small"></p>
+        <p id="cr-why" class="small bad"></p>
+        <div class="row"><button id="btn-cr-save" class="big primary">Save hero</button><button id="btn-cr-back" class="big ghost">Back</button></div>
       </div>
     </div>
   </section>
@@ -59,6 +95,7 @@
           <div class="turn">Turn <span id="side-turn"></span></div>
         </div>
       </div>
+      <div id="party-row" class="party-row hidden"></div>
       <div class="ap-row"><span class="label" id="ap-label">Action points</span><div id="ap-pips" class="pips"></div></div>
       <div id="gauges"></div>
       <div id="stats-line" class="stats-line"></div>
@@ -187,7 +224,7 @@
   <!-- Help -->
   <div id="modal-help" class="overlay hidden">
     <div class="panel help">
-      <h2>How to Play (Milestone 6)</h2>
+      <h2>How to Play (Milestone 7)</h2>
       <ul>
         <li>Tap a glowing tile next to your hero to move there. The badge shows the AP it costs.</li>
         <li>Unowned land costs <b>1 AP</b>. Forest, Hills, Mountain and Swamp cost <b>+1 AP</b> and add 1 Fatigue.</li>
@@ -206,7 +243,9 @@
         <li><b>Rest</b> at your home town, a town or a campsite (1 AP): Water and Food back to full, −2 Fatigue.</li>
         <li>You start with a home town, 2 more towns and 3 campsites (look for the flag in your colour). They are yours from the start and have no mission. Any tile with a building is +2 harder for the king to take.</li>
         <li><b>Towns</b> have a shop (free, 0 AP): water, food, herbs, the inn (2 gold: uses your rest, clears all Fatigue), soldiers (3 gold, up to 2 per town per turn), gear in two tiers, and a market. <b>Campsites</b> sell only water and food.</li>
-        <li>The game saves on this device after every action.</li>
+        <li><b>Heroes</b>: pick one of 8 pre-made heroes (class ability + personal twist), or make your own (class, name, portrait, 2 bonus points; class ability only). Saved heroes stay on this device and start every game fresh.</li>
+        <li><b>Heroes who join you</b> (Rhea Flint, Kael Ashen, Dara Voss) are second heroes with 3 AP a turn and their own gauges. Tap a portrait at the top of the sidebar (or the hero on the board) to switch. Gold and the stockpile are shared. If a joined hero falls, they leave the game; only your starting hero’s death ends it.</li>
+        <li>The game saves on this device after every action. <b>Continue</b> on the title screen picks up where you left off.</li>
       </ul>
       <div class="row"><button id="btn-help-close" class="big primary">Got it</button></div>
     </div>

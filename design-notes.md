@@ -283,3 +283,45 @@ Judgment calls (no numbers were changed; these fill gaps in the rulebook):
 11. **Phoenix Feather hook.** If hero.items holds "phoenix", the first death (mission, battle, king attack, hunger) uses it up and restores full Health instead. Rare items arrive in M8, so the hook isn't reachable in normal play yet.
 12. **Finished games** can't be continued from the title (as before). The game-over screen offers New Game and Back to Title, and Back to Title clears the finished save.
 13. **Polish.** Ring "N troops" labels moved up (and "1 troop" is singular). On an unexplored tile with a soldier unit, the marker now sits to the right of the soldiers piece and its count instead of underneath it.
+
+## 2026-12-15 — Milestone 7 built (heroes, custom saves, recruits, resume) — rule calls for Jon to review at the end
+
+What M7 adds:
+- **Hero select (setup screen).** All 8 pre-made heroes, with their portraits (prepped to web/assets/heroes), class abilities and personal twists, plus your saved heroes and a "Make your own" card. The colour pick and Begin are on the same screen. Brynn is picked by default.
+- **Hero creator.** Pick a class, a name, a portrait and 2 bonus points. Portraits are the 6 approved presets (prepped to web/assets/portraits) or an uploaded picture. You pan and zoom an upload inside a 3:4 frame, and it's kept as a 360×480 JPEG.
+- **Saved custom heroes** in browser storage (`hexconquest.heroes.v1`), with Delete.
+- **Recruited heroes (Rhea, Kael, Dara) are playable second heroes.** Switch between heroes with the portraits at the top of the sidebar or by tapping their token on the board.
+- **Title screen.** Continue shows a note about the saved game (hero, turn, tiles).
+- **Save version 7.** v6 saves upgrade on load, and any recruits already earned become playable heroes.
+
+Judgment calls (no numbers were changed):
+1. **Twists, as written:**
+   - **Garrick, Pit Fighter:** +1 Might in any fight (mission fights, ring and king fights) where no soldiers fight with him. It doesn't apply to Might checks that aren't fights.
+   - **Rowan, Tracker:** a "Track" button, once per turn, shows the top card of the mission deck. The next tile he enters draws that same card.
+   - **Lira, Forager:** +1 Food on her first Forest entry each turn. If the gauge is full, it goes to the stockpile.
+   - **Cassian, Haggler:** the market sells to him for 1 gold.
+   - **Elowen, Court Secrets:** +2 when she attacks a ring tile or the fortress. It doesn't apply when the ring attacks her tile at the end of a turn, because that isn't a fight she starts.
+   - **Torvald, Veteran:** the first soldier loss in each mission, ring or king fight is ignored. Same limit as Elowen: it doesn't apply to the king's end-of-turn attacks.
+   - **Kestra, Militia Captain:** soldiers cost her 2 gold.
+   - **Brynn, Smith:** unchanged.
+2. **Class abilities apply to every hero of the class,** including made-your-own heroes and recruits. Ranger: no +1 AP into Forest or Hills (Fatigue still applies; Mountain and Swamp still cost the extra AP). Warrior "wins ties" still has no effect, as noted in M4.
+3. **Made-your-own hero:** exactly 2 bonus points, no more than 1 in the same stat, and a name of 1 to 24 letters. Commanders still start with 3 soldiers and Warriors with the +1 weapon. No twist. Saving is always to this device (the rulebook's saved custom hero). Every game starts the hero fresh: normal stats plus the saved bonus picks, with XP, gear, perks and gold reset. There's no Edit yet: make a new hero and delete the old one.
+4. **Uploaded portraits** are cropped to 3:4 and stored as a small JPEG inside the saved hero (and the game save), so they work offline.
+5. **Recruits' classes and portraits** (the rulebook leaves them open; all placeholders):
+   - **Rhea Flint:** Commander (she was the holdfast's captain). Her garrison of 3 soldiers counts as her Commander's 3, so she has 3 soldiers, not 6.
+   - **Kael Ashen:** Warrior (the wandering champion), with the +1 weapon.
+   - **Dara Voss:** Ranger (the officer who ran the patrol).
+   - **Portraits:** they borrow 3 of the 6 make-your-own portraits until they get art of their own.
+6. **A joined hero** has 3 AP a turn (Endurance never raises it) and their own gauges at the usual starting values. They have no twist. They join on the mission tile with 0 AP that turn and act from the next turn. More than one can join (H2, H3 and H5 each give one).
+7. **Shared and per-hero.** Gold and the stockpile are yours and go with whichever hero you're playing. Each hero has their own gauges, AP, soldiers, gear, XP, perks and blessing. A recruit doesn't bring 3 gold of their own. Production soldiers (Hills) join the hero you're playing.
+8. **One hero at a time.** Switching is free between actions, not during a mission or fight. Missions, ring fights, the king fight, building, shopping and resting work the same for a joined hero (the rulebook gives the only-the-hero limits to the hero, and a joined hero is a hero).
+9. **End of turn:**
+   - Every hero eats (Food −1, and the hunger and thirst damage applies to each).
+   - The king's ring treats a tile with any hero on it as occupied. The hero you're playing takes the loss first if two share a tile.
+   - End Turn warns you if any hero still has AP.
+10. **When a joined hero reaches 0 Health,** they leave the game (from a mission, fight, the king's attack or hunger), and you play on as your starting hero. Their party soldiers stay as a unit on the tile they stood on if you hold it, or on the tile they came from. Otherwise those soldiers scatter. Only the starting hero's death ends a solo game, even while you're playing a recruit. The game-over screen shows the starting hero.
+11. **Title, setup and resume flow:**
+   - Title: Continue (with a note about the saved game), New Game, How to Play.
+   - New Game over a save asks first.
+   - Setup: hero + colour → Begin, or Back. The creator saves, then returns to setup with your new hero picked.
+   - A finished game can't be continued.

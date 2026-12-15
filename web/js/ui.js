@@ -1,4 +1,4 @@
-/* Hex Conquest — Milestones 1–3 UI */
+/* Hex Conquest — Milestones 1–7 UI */
 (function () {
   const D = window.HCData, G = window.HCGame, R = D.RULES;
   const $ = id => document.getElementById(id);
@@ -71,7 +71,10 @@
 
   // ---- Title ----
   function title() {
-    $("btn-continue").classList.toggle("hidden", !G.hasSave());
+    const sv = G.savedSummary();
+    $("btn-continue").classList.toggle("hidden", !sv);
+    $("continue-note").classList.toggle("hidden", !sv);
+    if (sv) $("continue-note").textContent = "Saved game: " + sv.name + " · turn " + sv.turn + " · " + sv.owned + " tiles" + (sv.allies ? " · +" + sv.allies + " hero" + (sv.allies > 1 ? "es" : "") : "");
     show("title");
   }
   $("btn-new").onclick = () => {
@@ -89,27 +92,130 @@
     overlay("modal-confirm", true);
   }
 
-  // ---- Intro (one pre-made hero so far) ----
+  // ---- Setup (Milestone 7): pick a pre-made hero, a saved custom hero, or make your own; pick a colour ----
   function drawSwatches() {
     $("color-pick").innerHTML = Object.keys(D.COLORS).map(k => '<button class="swatch' + (k === chosenColor ? " sel" : "") + '" id="pick-' + k + '" data-color="' + k + '" style="background:' + D.COLORS[k].hex + '" title="' + D.COLORS[k].name + '"></button>').join("");
     document.querySelectorAll("#color-pick .swatch").forEach(b => b.onclick = () => { chosenColor = b.dataset.color; drawSwatches(); });
     $("color-name").textContent = D.COLORS[chosenColor].name;
   }
+  let chosenHero = { kind: "pre", id: "brynn" };
+  const escAttr = s => String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+  function chosenCustom() { return chosenHero.kind === "custom" ? G.customHeroes().find(x => x.cid === chosenHero.cid) || null : null; }
+  function portraitSrc(p) { const pr = D.PORTRAITS.find(x => x.key === p); return pr ? pr.src : p; }
+  function statCells(st, wm, bonus) {
+    return [["might", "Might"], ["wits", "Wits"], ["endurance", "Endurance"], ["leadership", "Leadership"]]
+      .map(([k, n]) => '<div class="stat"><b>' + st[k] + (k === "might" && wm ? "+" + wm : "") + "</b><span>" + n + (bonus && bonus[k] ? " ★" : "") + "</span></div>").join("");
+  }
   function intro() {
+    if (chosenHero.kind === "custom" && !chosenCustom()) chosenHero = { kind: "pre", id: "brynn" };
     drawSwatches();
-    const H = D.HEROES.brynn;
-    $("intro-portrait").src = H.portrait;
-    $("intro-name").textContent = H.name;
-    $("intro-class").textContent = H.cls + " · " + H.blurb;
-    const st = H.stats;
-    $("intro-stats").innerHTML = [["Might", st.might + (H.weaponMight ? "+" + H.weaponMight : "")], ["Wits", st.wits], ["Endurance", st.endurance], ["Leadership", st.leadership]]
-      .map(([n, v]) => '<div class="stat"><b>' + v + "</b><span>" + n + "</span></div>").join("");
-    $("intro-ability").textContent = H.classAbility;
-    $("intro-twist").textContent = H.twist;
+    $("hero-grid").innerHTML = D.PREMADE.map(id => { const H = D.HEROES[id];
+      return '<button class="hcard' + (chosenHero.kind === "pre" && chosenHero.id === id ? " sel" : "") + '" id="hero-' + id + '" data-id="' + id + '"><img alt="" src="' + H.portrait + '"><span class="hc-name">' + H.name + '</span><span class="hc-cls">' + H.cls + "</span></button>"; }).join("");
+    const cs = G.customHeroes();
+    $("custom-grid").innerHTML = cs.map(c => '<button class="hcard' + (chosenHero.kind === "custom" && chosenHero.cid === c.cid ? " sel" : "") + '" id="hero-' + c.cid + '" data-cid="' + c.cid + '"><img alt="" src="' + escAttr(portraitSrc(c.portrait)) + '"><span class="hc-name">' + escapeHtml(c.name) + '</span><span class="hc-cls">' + c.cls + "</span></button>").join("") +
+      '<button class="hcard make" id="btn-make-hero"><b>+</b><span class="hc-name">Make your own</span><span class="hc-cls">class, name, portrait</span></button>';
+    document.querySelectorAll("#hero-grid .hcard").forEach(b => b.onclick = () => { chosenHero = { kind: "pre", id: b.dataset.id }; intro(); });
+    document.querySelectorAll("#custom-grid .hcard[data-cid]").forEach(b => b.onclick = () => { chosenHero = { kind: "custom", cid: b.dataset.cid }; intro(); });
+    $("btn-make-hero").onclick = () => openCreator();
+    const c = chosenCustom();
+    if (c) {
+      const C = D.CLASSES[c.cls];
+      $("intro-eyebrow").textContent = "Your saved hero";
+      $("intro-portrait").src = portraitSrc(c.portrait);
+      $("intro-name").textContent = c.name;
+      $("intro-class").textContent = c.cls + " · made your own (★ = bonus point)";
+      $("intro-stats").innerHTML = statCells(G.customStats(c.cls, c.bonus), C.weapon || 0, c.bonus);
+      $("intro-ability").textContent = C.ability;
+      $("intro-twist").textContent = "No personal twist: a hero you make gets the class ability only. XP, gear, perks and gold start fresh each game.";
+    } else {
+      const H = D.HEROES[chosenHero.id];
+      $("intro-eyebrow").textContent = "Your hero";
+      $("intro-portrait").src = H.portrait;
+      $("intro-name").textContent = H.name;
+      $("intro-class").textContent = H.cls + " · " + H.blurb;
+      $("intro-stats").innerHTML = statCells(H.stats, H.weaponMight);
+      $("intro-ability").textContent = H.classAbility;
+      $("intro-twist").textContent = H.twist;
+    }
+    $("btn-del-hero").classList.toggle("hidden", !c);
     show("intro");
   }
-  $("btn-begin").onclick = () => { G.newGame("brynn", chosenColor); selected = null; enterGame(); };
+  $("btn-begin").onclick = () => { const c = chosenCustom(); G.newGame(c || chosenHero.id, chosenColor); selected = null; unit = null; enterGame(); };
   $("btn-intro-back").onclick = title;
+  $("btn-del-hero").onclick = () => { const c = chosenCustom(); if (!c) return; confirmBox("Delete " + c.name + "?", "This removes the saved hero from this device. Games in progress are not affected.", () => { G.deleteCustomHero(c.cid); chosenHero = { kind: "pre", id: "brynn" }; intro(); }); };
+
+  // ---- Make your own hero ----
+  let cr = null; // { name, cls, portrait, bonus, upload: { img, zoom, ox, oy } }
+  function openCreator() {
+    cr = { name: "", cls: "Warrior", portrait: D.PORTRAITS[0].key, bonus: {}, upload: null, uploaded: null };
+    $("cr-name").value = ""; $("cr-why").textContent = "";
+    renderCreator(); show("create"); setTimeout(() => $("cr-name").focus(), 50);
+  }
+  function renderCreator() {
+    $("cr-classes").innerHTML = Object.keys(D.CLASSES).map(k => { const C = D.CLASSES[k];
+      return '<button id="cr-cls-' + k + '" data-cls="' + k + '"' + (cr.cls === k ? ' class="sel"' : "") + "><b>" + k + "</b><small>" + ({ might: "Might", wits: "Wits", endurance: "Endurance", leadership: "Leadership" })[C.stat] + " 2 · " + C.ability.replace(/^\w+: /, "") + "</small></button>"; }).join("");
+    document.querySelectorAll("#cr-classes button").forEach(b => b.onclick = () => { cr.cls = b.dataset.cls; renderCreator(); });
+    $("cr-portraits").innerHTML = D.PORTRAITS.map(p => '<button class="pthumb' + (cr.portrait === p.key ? " sel" : "") + '" id="cr-p-' + p.key + '" data-p="' + p.key + '"><img alt="" src="' + p.src + '"></button>').join("") +
+      (cr.uploaded ? '<button class="pthumb' + (cr.portrait === cr.uploaded ? " sel" : "") + '" id="cr-p-upload" data-up="1"><img alt="" src="' + cr.uploaded + '"></button>' : "") +
+      '<button class="pthumb upload" id="btn-cr-upload"><b>⇪</b>Upload</button>';
+    document.querySelectorAll("#cr-portraits .pthumb[data-p]").forEach(b => b.onclick = () => { cr.portrait = b.dataset.p; cr.upload = null; renderCreator(); });
+    const upb = $("cr-p-upload"); if (upb) upb.onclick = () => { cr.portrait = cr.uploaded; cr.upload = null; renderCreator(); };
+    $("btn-cr-upload").onclick = () => { $("cr-file").value = ""; $("cr-file").click(); };
+    const st = G.customStats(cr.cls, cr.bonus), C = D.CLASSES[cr.cls];
+    $("cr-bonus").innerHTML = [["might", "Might"], ["wits", "Wits"], ["endurance", "Endurance"], ["leadership", "Leadership"]].map(([k, n]) =>
+      '<button class="stat' + (cr.bonus[k] ? " sel" : "") + '" id="cr-b-' + k + '" data-k="' + k + '"><b>' + st[k] + (k === "might" && C.weapon ? "+" + C.weapon : "") + "</b><span>" + n + "</span><em>" + (cr.bonus[k] ? "+1 bonus" : "&nbsp;") + "</em></button>").join("");
+    document.querySelectorAll("#cr-bonus .stat").forEach(b => b.onclick = () => {
+      const k = b.dataset.k;
+      if (cr.bonus[k]) delete cr.bonus[k];
+      else if (Object.keys(cr.bonus).length < R.customBonusPoints) cr.bonus[k] = 1;
+      else { toast("You have " + R.customBonusPoints + " bonus points: take one back first"); return; }
+      renderCreator();
+    });
+    $("cr-ability").textContent = C.ability + " No personal twist.";
+    const cropping = !!cr.upload;
+    $("cr-crop").classList.toggle("hidden", !cropping); $("cr-canvas").classList.toggle("hidden", !cropping); $("cr-portrait").classList.toggle("hidden", cropping);
+    if (cropping) drawCrop(); else $("cr-portrait").src = portraitSrc(cr.portrait);
+    const why = G.customReason(spec());
+    $("cr-why").textContent = cropping ? "Press “Use this picture” to keep the crop." : why || "";
+    $("btn-cr-save").disabled = !!why || cropping;
+  }
+  function spec() { return { name: $("cr-name").value, cls: cr.cls, portrait: cr.portrait, bonus: cr.bonus }; }
+  $("cr-name").oninput = () => { if (cr) { const why = G.customReason(spec()); $("cr-why").textContent = cr.upload ? "Press “Use this picture” to keep the crop." : why || ""; $("btn-cr-save").disabled = !!why || !!cr.upload; } };
+  // Upload: load the picture, then pan / zoom it inside a 3:4 frame, and keep a 360x480 JPEG on the device.
+  $("cr-file").onchange = () => {
+    const f = $("cr-file").files && $("cr-file").files[0]; if (!f) return;
+    const rd = new FileReader();
+    rd.onload = () => { const img = new Image(); img.onload = () => { cr.upload = { img, zoom: 1, ox: null, oy: null }; $("cr-zoom").value = 100; renderCreator(); }; img.onerror = () => toast("That file is not a picture"); img.src = rd.result; };
+    rd.readAsDataURL(f);
+  };
+  function cropGeom() {
+    const u = cr.upload, W = 360, H = 480, im = u.img, base = Math.max(W / im.naturalWidth, H / im.naturalHeight), s = base * u.zoom;
+    const w = im.naturalWidth * s, h = im.naturalHeight * s;
+    if (u.ox === null) { u.ox = (W - w) / 2; u.oy = (H - h) / 2; } // start centred
+    u.ox = Math.min(0, Math.max(W - w, u.ox)); u.oy = Math.min(0, Math.max(H - h, u.oy));
+    return { s, w, h };
+  }
+  function drawCrop() {
+    const u = cr.upload, cv = $("cr-canvas"), cx = cv.getContext("2d"), gm = cropGeom();
+    cx.fillStyle = "#111"; cx.fillRect(0, 0, 360, 480); cx.drawImage(u.img, u.ox, u.oy, gm.w, gm.h);
+  }
+  $("cr-zoom").oninput = () => { if (!cr || !cr.upload) return; const u = cr.upload, old = cropGeom(), z = $("cr-zoom").value / 100;
+    const cxp = (180 - u.ox) / old.s, cyp = (240 - u.oy) / old.s; u.zoom = z; const gm = cropGeom(); u.ox = 180 - cxp * gm.s; u.oy = 240 - cyp * gm.s; drawCrop(); };
+  (function () {
+    let drag = null; const cv = $("cr-canvas");
+    cv.addEventListener("pointerdown", e => { if (!cr || !cr.upload) return; const r = cv.getBoundingClientRect(); drag = { x: e.clientX, y: e.clientY, k: 360 / r.width, ox: cr.upload.ox, oy: cr.upload.oy }; cv.setPointerCapture(e.pointerId); });
+    cv.addEventListener("pointermove", e => { if (!drag) return; cr.upload.ox = drag.ox + (e.clientX - drag.x) * drag.k; cr.upload.oy = drag.oy + (e.clientY - drag.y) * drag.k; drawCrop(); });
+    cv.addEventListener("pointerup", () => { drag = null; });
+  })();
+  $("btn-cr-crop").onclick = () => {
+    if (!cr || !cr.upload) return; drawCrop();
+    cr.uploaded = $("cr-canvas").toDataURL("image/jpeg", 0.85); cr.portrait = cr.uploaded; cr.upload = null; renderCreator();
+  };
+  $("btn-cr-save").onclick = () => {
+    const r = G.saveCustomHero(spec()); if (!r.ok) { $("cr-why").textContent = r.reason; return; }
+    chosenHero = { kind: "custom", cid: r.hero.cid }; toast(r.hero.name + " is saved on this device"); intro();
+  };
+  $("btn-cr-back").onclick = () => intro();
 
   // ---- Game screen ----
   function showOver() {
@@ -118,7 +224,7 @@
     $("over-title").textContent = won ? "Victory! The king is overthrown" : "Your hero has fallen";
     $("over-cause").textContent = won ? "You overthrew the king and hold " + G.ownedSelectable() + " of the 36 tiles (the fortress too). Turn " + S.turn + "." : (S.deathCause || "");
     $("over-note").textContent = won ? "Default win: overthrow the king and control at least " + R.winTiles + " of the 36 tiles." : "In solo play, the game ends when your starting hero reaches 0 Health.";
-    $("over-art").src = won ? "assets/tiles/fortress.webp" : D.HEROES[S.hero.id].portrait;
+    $("over-art").src = won ? "assets/tiles/fortress.webp" : (S.deathPortrait || G.heroDef(S.hero).portrait);
     overlay("modal-over", true);
   }
   function enterGame() { show("game"); buildBoard(); render(); if (G.reportOpen()) showReport(); else if (G.state.over) showOver(); else if (G.state.battle) openBattle(); else if (G.busy()) openMission(); }
@@ -150,7 +256,7 @@
     const layer = document.createElement("div"); layer.id = "pieces"; board.appendChild(layer);
     pieceOrder = {}; keys.forEach((k, i) => { pieceOrder[k] = i; });
     const tok = document.createElement("div"); tok.id = "hero-token";
-    tok.innerHTML = '<img alt="" src="' + D.HEROES[S.hero.id].portrait + '">';
+    tok.innerHTML = '<img alt="" src="' + escAttr(G.heroDef(S.hero).portrait) + '">';
     board.appendChild(tok);
   }
 
@@ -184,10 +290,27 @@
     }
   }
 
+  function switchTo(hid) {
+    const r = G.switchHero(hid); if (!r.ok) { toast(r.reason); return; }
+    unit = null; selected = null; render(); toast("Now playing " + G.heroDef(G.state.hero).name);
+  }
+  function renderParty() {
+    const S = G.state, p = G.party(), row = $("party-row");
+    const tracker = G.heroDef(S.hero).twistKey === "tracker";
+    row.classList.toggle("hidden", p.length < 2 && !tracker);
+    let html = p.length > 1 ? p.map(x => '<button id="btn-hero-' + x.hid + '" class="' + (x.active ? "on" : "") + '" data-hid="' + x.hid + '"><img alt="" src="' + escAttr(x.portrait) + '"><span>' + escapeHtml(x.name.split(" ")[0]) + "<small>AP " + x.ap + "/" + x.apMax + " · ♥ " + x.health + "</small></span></button>").join("") : "";
+    if (tracker) {
+      const pi = G.peekInfo(), seen = S.hero.peekTurn === S.turn && S.hero.peeked;
+      html += '<button id="btn-peek" ' + (pi.ok ? "" : "disabled") + ' title="Tracker: once per turn, look at the top mission card"><span>' + (seen ? "Next card: <b>" + D.MISSIONS[S.hero.peeked].title + "</b>" : "Track: look at the next mission card") + "<small>Tracker · once per turn</small></span></button>";
+    }
+    row.innerHTML = html;
+    row.querySelectorAll("button[data-hid]").forEach(b => b.onclick = () => { if (b.classList.contains("on")) return; switchTo(+b.dataset.hid); });
+    const pk = $("btn-peek"); if (pk) pk.onclick = () => { const r = G.peek(); if (!r.ok) { toast(r.reason); return; } toast("Tracker: the next mission card is " + r.title + " (" + r.tier + ")"); render(); };
+  }
   function render() {
     // a win or loss reached outside a modal (a unit's claim, a move) still opens the game-over screen
     queueMicrotask(() => { const S = G.state; if (S && S.over && $("screen-game").classList.contains("active") && !document.querySelector(".overlay:not(.hidden)")) showOver(); });
-    const S = G.state, h = S.hero, H = D.HEROES[h.id];
+    const S = G.state, h = S.hero, H = G.heroDef(h);
     // tiles: ownership glow
     Object.keys(S.tiles).forEach(k => {
       const t = S.tiles[k], el = $("tile-" + k);
@@ -240,9 +363,23 @@
     let pb = $("party-badge"); if (!pb) { pb = document.createElement("div"); pb.id = "party-badge"; $("board").appendChild(pb); }
     pb.style.display = h.soldiers > 0 ? "block" : "none"; pb.textContent = "⚔ " + h.soldiers;
     pb.style.left = (hc.x + (onS ? 66 : 0) + 40) + "px"; pb.style.top = (hc.y + (onS ? 44 : 0) + 34) + "px";
+    // Milestone 7: the other heroes you control (tap one to play it)
+    const others = (S.allies || []);
+    document.querySelectorAll(".ally-token").forEach(e => { if (!others.some(a => "ally-" + a.hid === e.id)) e.remove(); });
+    others.forEach((a, i) => {
+      let at = $("ally-" + a.hid);
+      if (!at) { at = document.createElement("div"); at.className = "ally-token"; at.id = "ally-" + a.hid; at.innerHTML = '<img alt="">'; $("board").appendChild(at); }
+      const AH = G.heroDef(a), img = at.querySelector("img"); if (img.getAttribute("src") !== AH.portrait) img.setAttribute("src", AH.portrait);
+      at.title = AH.name + " — tap to play";
+      const ac = centre(S.tiles[a.pos]), same = a.pos === h.pos, sh = (same ? -64 : -30) - i * 18;
+      at.style.left = (ac.x + sh - 38) + "px"; at.style.top = (ac.y - 70 + i * 10) + "px";
+      at.onclick = () => switchTo(a.hid);
+    });
 
     // sidebar
-    $("side-portrait").src = H.portrait; $("side-name").textContent = H.name; $("side-class").textContent = H.cls; $("side-turn").textContent = S.turn;
+    $("side-portrait").src = H.portrait; $("side-name").textContent = H.name; $("side-class").textContent = H.cls + (h.recruit ? " · joined hero (3 AP)" : H.custom ? " · your own hero" : ""); $("side-turn").textContent = S.turn;
+    const ti = tok.querySelector("img"); if (ti && ti.getAttribute("src") !== H.portrait) ti.setAttribute("src", H.portrait);
+    renderParty();
     $("ap-pips").innerHTML = pips(h.ap, h.apMax);
     $("ap-label").innerHTML = ico("action-point") + "Action points";
     $("gauges").innerHTML = gauge("water", "Water", h.water, h.waterMax, h.water <= 1) + gauge("food", "Food", h.food, h.foodMax, h.food <= 1) +
@@ -360,7 +497,7 @@
     if (t.t === "fortress" && t.owner !== "player") html += '<div class="bad">The king: challenge ' + R.kingTarget + " + " + R.kingPerRing + " per ring tile he holds (" + G.kingRingHeld() + ") = " + (R.kingTarget + R.kingPerRing * G.kingRingHeld()) + ". Attack from a ring tile you hold, with " + R.kingMinSoldiers + "+ soldiers, after taking all 6 or taking one this turn.</div>";
     if (!here && (t.owner === "king" || (t.t === "fortress" && t.owner !== "player"))) {
       const ai = G.attackInfo(k);
-      html += (ai.ok ? "<div>" + (ai.king ? "Fight the king" : "Ring fight") + ": need <b>" + ai.target + "</b>" + (ai.king ? "" : " · " + ai.troops + " hit" + (ai.troops === 1 ? "" : "s") + " to take it") + " · " + ai.chance + "/36 a round" + (ai.boat ? " · −1 by boat" : "") + "</div>" : '<div class="bad">' + ai.reason + "</div>") +
+      html += (ai.ok ? "<div>" + (ai.king ? "Fight the king" : "Ring fight") + ": need <b>" + ai.target + "</b>" + (ai.king ? "" : " · " + ai.troops + " hit" + (ai.troops === 1 ? "" : "s") + " to take it") + " · " + ai.chance + "/36 a round" + (ai.boat ? " · −1 by boat" : "") + (ai.court ? " · +" + ai.court + " Court Secrets" : "") + "</div>" : '<div class="bad">' + ai.reason + "</div>") +
         '<button id="btn-attack" class="primary"' + (ai.ok ? "" : " disabled") + ">" + (t.t === "fortress" ? "Attack the king (2 AP)" : "Attack (2 AP)") + "</button>";
     }
     if (mine) {
@@ -623,12 +760,12 @@
     const last = v.rolls[v.rolls.length - 1];
     $("bt-die1").textContent = last ? last.dice[0] : "?"; $("bt-die2").textContent = last ? last.dice[1] : "?";
     if (animate) ["bt-die1", "bt-die2"].forEach(id => { const d = $(id); d.classList.remove("rolling"); void d.offsetWidth; d.classList.add("rolling"); });
-    $("bt-math").textContent = last ? last.dice[0] + " + " + last.dice[1] + " + Might " + last.might + (last.soldiers ? " + soldiers " + last.soldiers : "") + (last.bonus ? " + 1" : "") + (last.penalty ? " − 1 tired" : "") + (last.boat ? " − 1 boat" : "") + " = " + last.total + " vs " + last.target : "Ready to roll";
+    $("bt-math").textContent = last ? last.dice[0] + " + " + last.dice[1] + " + Might " + last.might + (last.soldiers ? " + soldiers " + last.soldiers : "") + (last.bonus ? " + 1" : "") + (last.court ? " + " + last.court + " court secrets" : "") + (last.penalty ? " − 1 tired" : "") + (last.boat ? " − 1 boat" : "") + " = " + last.total + " vs " + last.target : "Ready to roll";
     $("bt-rounds").innerHTML = v.rolls.map(r => '<li class="' + (r.hit ? "ok" : "bad") + '">Round ' + r.round + ": " + r.total + " vs " + r.target + (r.hit ? (king ? " — the king falls!" : " — hit! " + r.troopsLeft + " troop" + (r.troopsLeft === 1 ? "" : "s") + " left") : " — miss: " + r.losses.join(", ")) + "</li>").join("");
     const h = S.hero, p = v.modParts;
     $("bt-party").innerHTML = ico("gauge-health") + "Health <b>" + h.health + "/" + h.healthMax + "</b> · Soldiers <b>" + h.soldiers + "</b>" + (h.gear.armor ? " · Armor blocks left <b>" + v.armorLeft + "</b>" : "") + " · each miss costs " + v.loss + " (soldiers first)";
     const done = v.done;
-    $("bt-odds").innerHTML = done ? "" : "Next roll: 2d6 + Might " + p.might + (p.soldiers ? " + soldiers " + p.soldiers : "") + (p.bonus ? " + 1 blessing" : "") + (p.penalty ? " − 1 tired" : "") + (p.boat ? " − 1 crossing by boat" : "") + " · need " + v.need + "+ on the dice · <b>" + v.chance + "/36</b>";
+    $("bt-odds").innerHTML = done ? "" : "Next roll: 2d6 + Might " + p.might + (p.soldiers ? " + soldiers " + p.soldiers : "") + (p.bonus ? " + 1 blessing" : "") + (p.court ? " + " + p.court + " Court Secrets" : "") + (p.penalty ? " − 1 tired" : "") + (p.boat ? " − 1 crossing by boat" : "") + " · need " + v.need + "+ on the dice · <b>" + v.chance + "/36</b>";
     const ban = $("bt-banner");
     if (done) {
       ban.className = "banner " + (done.end === "won" ? "win" : "lose");
@@ -667,7 +804,9 @@
       });
       if (up.gold) h += '<div class="rep-row">' + ico("gold") + 'Home town: +' + up.gold + " Gold</div>";
       h += '<div class="rep-row">' + ico("gauge-food") + 'Food ' + up.foodFrom + " → " + up.foodTo + "</div>";
-      up.hunger.forEach(x => h += '<div class="rep-row hit">' + x + "</div>");
+      (up.party || []).forEach(x => h += '<div class="rep-row">' + ico("gauge-food") + escapeHtml(x.name) + ": Food " + x.foodFrom + " → " + x.foodTo + "</div>");
+      up.hunger.forEach(x => h += '<div class="rep-row hit">' + escapeHtml(x) + "</div>");
+      (up.gone || []).concat(rep.fell || []).forEach(n => h += '<div class="rep-row hit">' + escapeHtml(n) + " has fallen and leaves the game.</div>");
       if (up.refill) h += '<div class="rep-row muted">The king’s ring is back to full strength (' + R.ringTroops + " troops each).</div>";
       if (!up.production.length && !S.pendingUpkeep.length) h = '<div class="rep-row muted">No tiles produced anything.</div>' + h;
       $("rep-upkeep").innerHTML = h;
@@ -690,7 +829,7 @@
       (why ? '<small class="why">' + why + "</small>" : "") + '</span><span class="sr-price">' + price + "</span></button>";
   }
   function renderShop() {
-    const S = G.state, h = S.hero, t = S.tiles[h.pos], kind = G.shopKind(), P = R.shop;
+    const S = G.state, h = S.hero, t = S.tiles[h.pos], kind = G.shopKind(), P = Object.assign({}, R.shop, { soldier: G.soldierPrice(), marketBuy: G.marketPrice() });
     if (!kind) { overlay("modal-shop", false); return; }
     $("shop-title").textContent = kind === "camp" ? "Campsite shop" : kind === "fort" ? "Your fortress" : t.s === "home" ? "Town shop — Home Town" : "Town shop";
     $("shop-sub").textContent = kind === "camp" ? "A campsite sells only water and food." : kind === "fort" ? "Hire up to " + R.build.fortress.hire + " soldiers a turn here, 0 AP. Resting here fully heals you." : "Shopping and hiring are free (0 AP). Prices are in whole gold.";
@@ -779,7 +918,8 @@
     const S = G.state;
     if (G.busy()) { openMission(); return; }
     const go = () => { G.endTurn(); selected = null; render(); showReport(); };
-    if (S.hero.ap > 0) confirmBox("End your turn?", "You still have " + S.hero.ap + " AP left.", go); else go();
+    const left = G.party().filter(x => x.ap > 0);
+    if (left.length) confirmBox("End your turn?", left.length > 1 || !left[0].active ? left.map(x => x.name + ": " + x.ap + " AP").join(" · ") + " left." : "You still have " + S.hero.ap + " AP left.", go); else go();
   };
   $("btn-menu").onclick = () => overlay("modal-menu", true);
   $("btn-menu-resume").onclick = () => overlay("modal-menu", false);

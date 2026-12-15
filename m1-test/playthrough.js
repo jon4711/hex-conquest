@@ -3,7 +3,7 @@ const SHOTS = '/workspace/hex-conquest/screenshots-m2/';
 const SHOTS3 = '/workspace/hex-conquest/screenshots-m3/';
 require('fs').mkdirSync(SHOTS3, { recursive: true });
 const URL = 'http://127.0.0.1:8765/';
-const CUR_V = 6; // save version (Milestone 6)
+const CUR_V = 7; // save version (Milestone 7)
 (async () => {
   const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
   const p = await b.newPage({ viewport: { width: 1920, height: 1080 } });
@@ -485,7 +485,7 @@ const CUR_V = 6; // save version (Milestone 6)
   await newGameColor('green');
   await p.evaluate(() => { const h = HCGame.state.hero; h.soldiers = 4; h.stock.lumber = 20; h.stock.stone = 20; h.stock.ore = 10; h.ap = 5; HCGame.save(); });
   await tap('0,3'); await p.waitForTimeout(200);
-  check('new games are the current save version with the M5 tile fields', await p.evaluate(() => HCGame.state.v === 6 && HCGame.state.tiles['0,3'].p === null && HCGame.state.tiles['0,3'].uap === 0));
+  check('new games are the current save version with the M5 tile fields', await p.evaluate(() => HCGame.state.v === 7 && HCGame.state.tiles['0,3'].p === null && HCGame.state.tiles['0,3'].uap === 0));
   // --- leave and take soldiers ---
   await p.click('#btn-leave-1'); let t5 = await T5('0,3'); s = await st();
   check('Leave 1: party 3, a 1-soldier unit on the home town with 0 AP this turn', s.soldiers === 3 && t5.soldiers === 1 && t5.uap === 0, [s, t5]);
@@ -633,7 +633,7 @@ const CUR_V = 6; // save version (Milestone 6)
   const setup6 = async (extra) => { await p.evaluate(x => { const S = HCGame.state, h = S.hero; ['0,2', '-1,2'].forEach(k => { S.tiles[k].owner = 'player'; S.tiles[k].mission = null; });
       h.pos = '0,2'; h.ap = 4; h.soldiers = 8; h.fatigue = 0; h.health = h.healthMax; h.water = h.waterMax; h.food = 7; if (h.gear) h.gear.armor = null; Object.assign(h, x || {}); HCGame.save(); }, extra || null); await reenter(); };
   await newGameColor('green'); await setup6();
-  check('new games are save version 6 with the king fields', await p.evaluate(() => { const S = HCGame.state; return S.v === 6 && S.kingDown === null && S.battle === null && JSON.stringify(S.ringTaken) === '{}' && Array.isArray(S.hero.items); }));
+  check('new games are the current save version with the king fields', await p.evaluate(() => { const S = HCGame.state; return S.v === 7 && S.kingDown === null && S.battle === null && JSON.stringify(S.ringTaken) === '{}' && Array.isArray(S.hero.items); }));
   let ai6 = await AI('0,1');
   check('ring tile 0,1 (Desert): attack allowed from a tile you hold next to it, need 14, 4 troops, 2 losses per miss', ai6.ok && ai6.target === 14 && ai6.troops === 4 && ai6.loss === 2 && ai6.boat === 0, ai6);
   const far6 = await AI('0,0'); const fortTer = await p.evaluate(() => HCGame.attackInfo('-1,0').target);
@@ -776,8 +776,145 @@ const CUR_V = 6; // save version (Milestone 6)
   await newGameColor('green');
   await p.evaluate(() => { const S = JSON.parse(localStorage.getItem('hexconquest.save.v1')); S.v = 5; delete S.kingDown; delete S.ringTaken; delete S.battle; delete S.hero.items; localStorage.setItem('hexconquest.save.v1', JSON.stringify(S)); });
   await reenter();
-  check('M5 save upgraded to v6: king fields added', await p.evaluate(() => { const S = HCGame.state; return S.v === 6 && S.kingDown === null && S.battle === null && JSON.stringify(S.ringTaken) === '{}' && Array.isArray(S.hero.items); }));
+  check('M5 save upgraded to the current version: king fields added', await p.evaluate(() => { const S = HCGame.state; return S.v === 7 && S.kingDown === null && S.battle === null && JSON.stringify(S.ringTaken) === '{}' && Array.isArray(S.hero.items); }));
   console.log('M6 screenshots written to ' + SHOTS6);
+
+  // ================= GAME 7: Milestone 7 — heroes, custom heroes, recruits, resume =================
+  const SHOTS7 = '/workspace/hex-conquest/screenshots-m7/';
+  require('fs').mkdirSync(SHOTS7, { recursive: true });
+  const active = id => p.evaluate(id => document.getElementById('screen-' + id).classList.contains('active'), id);
+  await p.goto(URL); await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForTimeout(300);
+  check('title with no save: no Continue', !(await p.isVisible('#btn-continue')) && !(await p.isVisible('#continue-note')));
+  await p.click('#btn-new'); await p.waitForTimeout(300);
+  const sel7 = await p.evaluate(() => ({ cards: document.querySelectorAll('#hero-grid .hcard').length, sel: (document.querySelector('#hero-grid .hcard.sel') || {}).id, make: !!document.getElementById('btn-make-hero'),
+    imgs: [...document.querySelectorAll('#hero-grid img')].map(i => i.getAttribute('src')) }));
+  check('hero select: 8 pre-made heroes (Brynn picked by default) and a make-your-own card', sel7.cards === 8 && sel7.sel === 'hero-brynn' && sel7.make && new Set(sel7.imgs).size === 8, sel7);
+  const imgOk = await p.evaluate(async srcs => { const r = await Promise.all(srcs.concat(HCData.PORTRAITS.map(x => x.src), ['rhea', 'kael', 'dara'].map(k => HCData.HEROES[k].portrait)).map(s => fetch(s).then(x => x.ok).catch(() => false))); return r.every(Boolean); }, sel7.imgs);
+  check('all 8 hero portraits, the 6 make-your-own portraits and the 3 recruit portraits load', imgOk);
+  await p.click('#hero-cassian'); await p.waitForTimeout(150);
+  check('picking Cassian shows his class, ability and twist', /Cassian Vey/.test(await txt('#intro-name')) && /Diplomat/.test(await txt('#intro-class')) && /Haggler/.test(await txt('#intro-twist')) && /recruit/.test(await txt('#intro-ability')));
+  await p.click('#hero-elowen'); await p.waitForTimeout(250);
+  await p.screenshot({ path: SHOTS7 + '01-hero-select.png' });
+  // every pre-made hero starts at the rulebook values
+  const pre7 = await p.evaluate(() => HCData.PREMADE.map(id => { const S = HCGame.newGame(id, 'red'), h = S.hero, C = HCData.CLASSES[HCData.HEROES[id].cls];
+    const st = h.stats, cs = C.stat; return { id, ok: st[cs] === 2 && Object.keys(st).filter(k => k !== cs).every(k => st[k] === 1) && h.weaponMight === (C.weapon || 0) && h.soldiers === (C.soldiers || 0) && h.gold === 3 && h.xp === 0 && !!HCData.HEROES[id].twist }; }));
+  check('all 8 pre-made heroes: class stat 2, others 1, Warriors +1 weapon, Commanders 3 soldiers, 3 gold, a twist each', pre7.every(x => x.ok), pre7);
+  await p.evaluate(() => localStorage.removeItem('hexconquest.save.v1'));
+  await p.goto(URL); await p.waitForTimeout(300); await p.click('#btn-new'); await p.waitForTimeout(200);
+  await p.click('#hero-kestra'); await p.click('#pick-blue'); await p.click('#btn-begin'); await p.waitForTimeout(600); await fixE1();
+  s = await st();
+  check('Begin with Kestra Vane: Commander with 3 soldiers, Leadership 2, in blue', /Kestra Vane/.test(await txt('#side-name')) && s.soldiers === 3 && (await p.evaluate(() => HCGame.state.hero.stats.leadership === 2 && HCGame.state.color === 'blue')), s);
+  const k7 = await p.evaluate(() => { const g0 = HCGame.state.hero.gold, price = HCGame.soldierPrice(); HCGame.state.hero.soldiers = 2; const r = HCGame.hire(); return { price, ok: r.ok, spent: g0 - HCGame.state.hero.gold }; });
+  check('Militia Captain: Kestra hires soldiers for 2 gold', k7.price === 2 && k7.ok && k7.spent === 2, k7);
+  // twists, one by one
+  const tw = await p.evaluate(() => { const out = {}, S0 = () => HCGame.state;
+    const ringSetup = (id, sold) => { HCGame.newGame(id, 'red'); const S = S0(); S.tiles['0,2'].owner = 'player'; S.tiles['0,2'].mission = null; S.hero.pos = '0,2'; S.hero.soldiers = sold; HCGame.save(); return HCGame.attackInfo('0,1'); };
+    const g0 = ringSetup('garrick', 0), g2 = ringSetup('garrick', 2), b0 = ringSetup('brynn', 0);
+    out.pit = { alone: g0.mod, two: g2.mod, brynn: b0.mod };
+    const e = ringSetup('elowen', 0), c = ringSetup('cassian', 0); out.court = { elowen: e.mod, cassian: c.mod, court: e.court };
+    HCGame.newGame('cassian', 'red'); { const S = S0(), g = S.hero.gold, r = HCGame.marketBuy('lumber'); out.haggle = { price: HCGame.marketPrice(), ok: r.ok, spent: g - S.hero.gold, lumber: S.hero.stock.lumber }; }
+    HCGame.newGame('lira', 'red'); { const S = S0(), mi = HCGame.moveInfo('0,2'), f0 = S.hero.food, st0 = S.hero.stock.food; HCGame.move('0,2'); out.lira = { ap: mi.ap, food: S.hero.food - f0, stock: S.hero.stock.food - st0, fat: S.hero.fatigue }; }
+    HCGame.newGame('brynn', 'red'); out.brynnForestAP = HCGame.moveInfo('0,2').ap;
+    HCGame.newGame('rowan', 'red'); { const r1 = HCGame.peek(), r2 = HCGame.peekInfo(); out.rowan = { ok: r1.ok, id: r1.id, again: r2.reason, brynn: null }; }
+    HCGame.newGame('brynn', 'red'); out.rowan.brynn = HCGame.peekInfo().reason;
+    { const i = ringSetup('torvald', 3); HCGame._clearDice(); HCGame._forceDice([1, 1, 1, 1]); HCGame.attackStart('0,1'); HCGame.battleRoll(); const a = S0().hero.soldiers; HCGame.battleRoll(); out.vet = { first: a, second: S0().hero.soldiers, log: S0().battle.rolls[0].losses.join('; ') }; }
+    return out; });
+  check('Pit Fighter: Garrick gets +1 Might with no soldiers (Brynn does not)', tw.pit.alone === tw.pit.brynn + 1 && tw.pit.two === tw.pit.brynn + 2, tw.pit);
+  check('Court Secrets: Elowen +2 on ring fights', tw.court.elowen === tw.court.cassian + 2 && tw.court.court === 2, tw.court);
+  check('Haggler: Cassian buys market resources for 1 gold', tw.haggle.price === 1 && tw.haggle.ok && tw.haggle.spent === 1 && tw.haggle.lumber === 1, tw.haggle);
+  check('Ranger: no extra AP into Forest (Lira 1 AP, Brynn 2); Forager: +1 Food on her first Forest (gauge full → stockpile); Fatigue still +1', tw.lira.ap === 1 && tw.brynnForestAP === 2 && tw.lira.food + tw.lira.stock === 1 && tw.lira.fat === 1, tw);
+  check('Tracker: Rowan looks at the next mission card once per turn; others cannot', tw.rowan.ok && tw.rowan.id === 'E1' && /Already/.test(tw.rowan.again) && /Only Rowan/.test(tw.rowan.brynn), tw.rowan);
+  check('Veteran: Torvald ignores the first soldier loss in a fight (3 → 2 on a 2-loss miss, then 2 → 0)', tw.vet.first === 2 && tw.vet.second === 0 && /Veteran/.test(tw.vet.log), tw.vet);
+  await p.evaluate(() => { HCGame.newGame('rowan', 'green'); }); await reenter();
+  check('Rowan’s Track button sits in the sidebar', await p.isVisible('#btn-peek'));
+  await p.click('#btn-peek'); await p.waitForTimeout(200);
+  check('Track shows the next card and is spent for the turn', /Next card/.test(await txt('#party-row')) && (await p.isDisabled('#btn-peek')));
+  // --- make your own hero ---
+  await p.goto(URL); await p.waitForTimeout(300); await p.click('#btn-new'); await p.waitForTimeout(200);
+  if (await p.isVisible('#btn-confirm-yes')) { await p.click('#btn-confirm-yes'); await p.waitForTimeout(200); }
+  await p.click('#btn-make-hero'); await p.waitForTimeout(250);
+  check('Make your own opens the hero creator; Save waits for a name and 2 bonus points', (await active('create')) && (await p.isDisabled('#btn-cr-save')));
+  await p.fill('#cr-name', 'Jon the Bold'); await p.click('#cr-cls-Diplomat'); await p.click('#cr-p-custom-mage-m');
+  await p.click('#cr-b-endurance'); await p.click('#cr-b-leadership'); await p.click('#cr-b-might'); await p.waitForTimeout(150);
+  const crb = await p.evaluate(() => [...document.querySelectorAll('#cr-bonus .stat.sel')].map(b => b.id));
+  check('only 2 bonus points: a third pick is refused', crb.length === 2 && crb.includes('cr-b-endurance') && crb.includes('cr-b-leadership'), crb);
+  const cr7 = await p.evaluate(() => ({ twice: HCGame.customReason({ name: 'X', cls: 'Warrior', portrait: 'custom-mage-f', bonus: { might: 2 } }), one: HCGame.customReason({ name: 'X', cls: 'Warrior', portrait: 'custom-mage-f', bonus: { might: 1 } }), noName: HCGame.customReason({ name: ' ', cls: 'Warrior', portrait: 'custom-mage-f', bonus: { might: 1, wits: 1 } }) }));
+  check('rules: no more than 1 point in the same stat, exactly 2 points, a name', /No more than 1/.test(cr7.twice) && /Pick 2/.test(cr7.one) && /name/.test(cr7.noName), cr7);
+  await p.setInputFiles('#cr-file', '/workspace/hex-conquest/m1-test/upload-sample.png'); await p.waitForTimeout(600);
+  check('uploading a picture opens the 3:4 crop', (await p.isVisible('#cr-crop')) && (await p.isVisible('#cr-canvas')) && (await p.isDisabled('#btn-cr-save')));
+  await p.evaluate(() => { const z = document.getElementById('cr-zoom'); z.value = 125; z.dispatchEvent(new Event('input')); });
+  const cvb = await p.$eval('#cr-canvas', c => { const r = c.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+  await p.mouse.move(cvb.x, cvb.y); await p.mouse.down(); await p.mouse.move(cvb.x - 12, cvb.y + 6, { steps: 4 }); await p.mouse.up();
+  await p.click('#btn-cr-crop'); await p.waitForTimeout(300);
+  const up7 = await p.evaluate(() => new Promise(res => { const src = document.getElementById('cr-portrait').src, im = new Image(); im.onload = () => res({ jpeg: src.startsWith('data:image/jpeg'), w: im.naturalWidth, h: im.naturalHeight, len: src.length }); im.onerror = () => res({ bad: true }); im.src = src; }));
+  check('the crop becomes a 360×480 (3:4) portrait', up7.jpeg && up7.w === 360 && up7.h === 480, up7);
+  check('the uploaded portrait is picked, and Save is ready', (await p.isVisible('#cr-p-upload')) && (await p.evaluate(() => document.getElementById('cr-p-upload').classList.contains('sel'))) && !(await p.isDisabled('#btn-cr-save')));
+  await p.screenshot({ path: SHOTS7 + '02-hero-creator.png' });
+  await p.click('#btn-cr-save'); await p.waitForTimeout(300);
+  const saved7 = await p.evaluate(() => JSON.parse(localStorage.getItem('hexconquest.heroes.v1') || '[]'));
+  check('Save keeps the hero on this device (name, class, uploaded portrait, bonus picks) and selects it', saved7.length === 1 && saved7[0].name === 'Jon the Bold' && saved7[0].cls === 'Diplomat' && saved7[0].portrait.startsWith('data:image/jpeg') && saved7[0].bonus.endurance === 1 && saved7[0].bonus.leadership === 1 && (await active('intro')) && /Jon the Bold/.test(await txt('#intro-name')), saved7.map(x => [x.name, x.cls, x.bonus]));
+  check('saved hero detail: Wits 2, Endurance 2, Leadership 2, Might 1, class ability only', (await p.evaluate(() => [...document.querySelectorAll('#intro-stats .stat b')].map(b => b.textContent).join(','))) === '1,2,2,2', await p.evaluate(() => [...document.querySelectorAll('#intro-stats .stat b')].map(b => b.textContent).join(',')));
+  check('no personal twist for a hero you make', /No personal twist/.test(await txt('#intro-twist')));
+  await p.click('#btn-begin'); await p.waitForTimeout(600); await fixE1();
+  const ch7 = await p.evaluate(() => { const h = HCGame.state.hero; return { id: h.id, name: HCGame.heroDef(h).name, st: h.stats, gold: h.gold, xp: h.xp, max: h.foodMax, twist: HCGame.heroDef(h).twistKey, port: document.getElementById('side-portrait').src.slice(0, 15) }; });
+  check('the custom hero plays: Wits 2, Endurance 2, Leadership 2, Might 1, gauges 8, 3 gold, no twist, uploaded portrait in the sidebar', ch7.id === 'custom' && ch7.name === 'Jon the Bold' && ch7.st.wits === 2 && ch7.st.endurance === 2 && ch7.st.leadership === 2 && ch7.st.might === 1 && ch7.max === 8 && ch7.gold === 3 && ch7.xp === 0 && !ch7.twist && ch7.port === 'data:image/jpeg', ch7);
+  await p.evaluate(() => { const h = HCGame.state.hero; h.xp = 9; h.gold = 40; h.perks.pathfinder = true; h.gear.armor = { n: 1 }; h.stats.might = 4; HCGame.save(); });
+  await p.goto(URL); await p.waitForTimeout(300);
+  check('title: Continue with a note about the saved game', (await p.isVisible('#btn-continue')) && /Jon the Bold · turn 1/.test(await txt('#continue-note')), await txt('#continue-note'));
+  await p.click('#btn-new'); await p.waitForTimeout(200);
+  check('New Game over a save asks first', await p.isVisible('#modal-confirm'));
+  await p.click('#btn-confirm-yes'); await p.waitForTimeout(200);
+  const cc = await p.evaluate(() => (document.querySelector('#custom-grid .hcard[data-cid]') || {}).id);
+  await p.click('#' + cc); await p.click('#btn-begin'); await p.waitForTimeout(600); await fixE1();
+  const re7 = await p.evaluate(() => { const h = HCGame.state.hero; return { xp: h.xp, gold: h.gold, perks: Object.keys(h.perks).length, armor: h.gear.armor, might: h.stats.might, end: h.stats.endurance }; });
+  check('a saved hero starts the next game fresh: XP, gear, perks and gold reset; bonus picks kept', re7.xp === 0 && re7.gold === 3 && re7.perks === 0 && re7.armor === null && re7.might === 1 && re7.end === 2, re7);
+  // --- resume ---
+  await p.evaluate(() => { HCGame.state.turn = 5; HCGame.save(); });
+  await p.goto(URL); await p.waitForTimeout(300); await p.click('#btn-continue'); await p.waitForTimeout(600);
+  check('Continue resumes the saved game (turn 5, same hero)', (await active('game')) && (await txt('#side-turn')) === '5' && /Jon the Bold/.test(await txt('#side-name')));
+  await p.goto(URL); await p.waitForTimeout(300); await p.click('#btn-new'); await p.waitForTimeout(200); await p.click('#btn-confirm-no'); await p.waitForTimeout(200);
+  check('saying No keeps the title and the save', (await active('title')) && (await p.evaluate(() => HCGame.hasSave())));
+  // --- recruited heroes ---
+  await newGameColor('green');
+  await p.evaluate(() => { const S = HCGame.state; S.hero.gold = 7; S.choices.push({ title: 'Test', opts: [{ key: 'hero', label: 'Rhea joins', give: [{ recruit: 'Rhea Flint', with: 3 }] }] }); HCGame.chooseReward('hero'); }); await reenter();
+  const rh = await p.evaluate(() => { const S = HCGame.state, a = S.allies[0]; return { n: S.allies.length, name: HCGame.heroDef(a).name, cls: HCGame.heroDef(a).cls, sold: a.soldiers, ap: a.ap, apMax: a.apMax, pos: a.pos, hp: a.health, twist: HCGame.heroDef(a).twistKey, rec: S.recruits.length }; });
+  check('Rhea Flint joins as a second hero: Commander, her 3 soldiers, 3 AP a turn (0 this turn), full gauges, no twist', rh.n === 1 && rh.name === 'Rhea Flint' && rh.cls === 'Commander' && rh.sold === 3 && rh.ap === 0 && rh.apMax === 3 && rh.hp === 6 && !rh.twist && rh.rec === 1, rh);
+  check('the party row and Rhea’s token appear', (await p.isVisible('#btn-hero-0')) && (await p.isVisible('#btn-hero-1')) && (await p.isVisible('#ally-1')));
+  await safeEnd(); await begin();
+  const ap7 = await p.evaluate(() => ({ me: HCGame.state.hero.ap, rhea: HCGame.state.allies[0].ap }));
+  check('next turn: Brynn 4 AP, Rhea 3 AP', ap7.me === 4 && ap7.rhea === 3, ap7);
+  await p.click('#btn-hero-1'); await p.waitForTimeout(250);
+  const sw = await p.evaluate(() => ({ name: HCGame.heroDef(HCGame.state.hero).name, gold: HCGame.state.hero.gold, rec: !!HCGame.state.hero.recruit }));
+  check('switch to Rhea: she is the active hero, with the shared gold', sw.name === 'Rhea Flint' && sw.rec && sw.gold >= 7 && /Rhea Flint/.test(await txt('#side-name')) && /joined hero/.test(await txt('#side-class')), sw);
+  await tap('1,2'); await p.waitForTimeout(500);
+  if (await p.isVisible('#modal-mission')) { const lt = await p.$('#btn-later'); if (lt && await lt.isVisible()) await lt.click(); else await p.evaluate(() => {}); await p.waitForTimeout(300); }
+  const mv = await p.evaluate(() => ({ rhea: HCGame.state.hero.pos, rap: HCGame.state.hero.ap, brynn: HCGame.state.allies[0].pos }));
+  check('Rhea moves on her own (Plains 1 AP of her 3); Brynn stays home', mv.rhea === '1,2' && mv.rap === 2 && mv.brynn === '0,3', mv);
+  await p.waitForTimeout(300); await p.screenshot({ path: SHOTS7 + '03-recruited-hero-in-play.png' });
+  if (await p.isVisible('#modal-mission')) await p.screenshot({ path: '/tmp/m7-mission-open.png' });
+  // Rhea falls (hunger and thirst): she leaves, you play on, her soldiers stay on a tile you hold
+  await p.evaluate(() => { const S = HCGame.state, h = S.hero; S.enc = null; h.pos = '0,2'; S.tiles['0,2'].owner = 'player'; S.tiles['0,2'].mission = null; h.food = 1; h.water = 0; h.health = 2; HCGame.save(); }); await reenter();
+  await safeEnd();
+  const repR7 = await txt('#modal-report');
+  const fl = await p.evaluate(() => { const S = HCGame.state; return { over: S.over, allies: S.allies.length, active: HCGame.heroDef(S.hero).name, unit: S.tiles['0,2'].soldiers }; });
+  check('a recruited hero at 0 Health leaves the game; you play on as Brynn; her 3 soldiers stay as a unit', fl.over === null && fl.allies === 0 && fl.active === 'Brynn Ashmantle' && fl.unit === 3 && /Rhea Flint has fallen/.test(repR7), [fl, repR7.slice(0, 400)]);
+  await begin();
+  check('the party row hides again with one hero', !(await p.isVisible('#btn-hero-0')));
+  // the starting hero dies while a recruit is active: game over
+  await p.evaluate(() => { const S = HCGame.state; S.choices.push({ title: 'Test', opts: [{ key: 'k', label: 'Kael joins', give: [{ recruit: 'Kael Ashen' }] }] }); HCGame.chooseReward('k'); HCGame.switchHero(S.allies[0].hid);
+    const b = S.allies[0]; b.food = 1; b.water = 0; b.health = 2; HCGame.save(); }); await reenter();
+  check('Kael Ashen joins as a Warrior with the +1 weapon', await p.evaluate(() => HCGame.heroDef(HCGame.state.hero).name === 'Kael Ashen' && HCGame.state.hero.weaponMight === 1));
+  await safeEnd(); await p.waitForTimeout(200);
+  if (await p.isVisible('#btn-begin-turn')) { await p.click('#btn-begin-turn'); await p.waitForTimeout(400); }
+  const dd7 = await p.evaluate(() => ({ over: HCGame.state.over, who: HCGame.state.deathName }));
+  check('the starting hero dying ends the solo game even while you play a recruit', dd7.over === 'dead' && dd7.who === 'Brynn Ashmantle' && (await p.isVisible('#modal-over')) && /brynn/.test(await p.getAttribute('#over-art', 'src')), dd7);
+  // --- an M6 save with recruits becomes playable ---
+  await newGameColor('green');
+  await p.evaluate(() => { const S = JSON.parse(localStorage.getItem('hexconquest.save.v1')); S.v = 6; S.recruits = [{ name: 'Dara Voss', with: 0, turn: 1 }]; delete S.allies; delete S.nextHid; delete S.hero.hid; localStorage.setItem('hexconquest.save.v1', JSON.stringify(S)); });
+  await reenter();
+  const mg7 = await p.evaluate(() => { const S = HCGame.state; return { v: S.v, n: S.allies.length, name: S.allies[0] && HCGame.heroDef(S.allies[0]).name, cls: S.allies[0] && HCGame.heroDef(S.allies[0]).cls, joined: S.recruits[0].joined }; });
+  check('M6 save upgraded to v7: a saved recruit (Dara Voss) becomes a playable second hero', mg7.v === 7 && mg7.n === 1 && mg7.name === 'Dara Voss' && mg7.cls === 'Ranger' && mg7.joined, mg7);
+  console.log('M7 screenshots written to ' + SHOTS7);
 
   await p.setViewportSize({ width: 1280, height: 720 }); await p.waitForTimeout(200);
   console.log('console errors/warnings:', JSON.stringify(errs));

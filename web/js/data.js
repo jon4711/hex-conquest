@@ -1,4 +1,4 @@
-/* Hex Conquest — Milestone 1–6 data. Rules values live here so they can be tuned without touching game code. */
+/* Hex Conquest — Milestone 1–7 data. Rules values live here so they can be tuned without touching game code. */
 window.HCData = (function () {
   const TERRAIN = {
     forest:   { name: "Forest",           img: "assets/tiles/forest.webp",   rough: true,  defBonus: 1, resource: ["lumber"],        resLabel: "Lumber" },
@@ -40,17 +40,37 @@ window.HCData = (function () {
     return board;
   }
 
-  const HEROES = {
-    brynn: {
-      id: "brynn", name: "Brynn Ashmantle", cls: "Warrior", blurb: "A blacksmith’s daughter.",
-      portrait: "assets/heroes/brynn-ashmantle.webp",
-      stats: { might: 2, wits: 1, endurance: 1, leadership: 1 },
-      weaponMight: 1, // Warriors start with the +1 Might weapon (5-gold tier)
-      discount: { weapon: 1, armor: 1 }, // Smith twist: weapons and armor cost 1 gold less
-      classAbility: "Warrior: starts with the +1 Might weapon. Wins combat ties.",
-      twist: "Smith: weapons and armor cost 1 gold less in the town shop."
-    }
+  // Classes (rulebook "Classes"): class stat starts at 2, the others at 1. Every hero of a class gets its ability.
+  const CLASSES = {
+    Warrior:   { stat: "might",      weapon: 1,   ability: "Warrior: starts with the +1 Might weapon. Wins combat ties." },
+    Ranger:    { stat: "endurance",               ability: "Ranger: no extra +1 AP for entering Forest or Hills (Fatigue still applies)." },
+    Diplomat:  { stat: "wits",                    ability: "Diplomat: on a check made to recruit a hero, a miss by 1 still counts as a success." },
+    Commander: { stat: "leadership", soldiers: 3, ability: "Commander: starts with 3 soldiers." }
   };
+  const base = cls => { const s = { might: 1, wits: 1, endurance: 1, leadership: 1 }; s[CLASSES[cls].stat] = 2; return s; };
+  const hero = (id, name, cls, pron, blurb, file, twistKey, twist, extra) => Object.assign({
+    id, name, cls, pron, blurb, portrait: "assets/heroes/" + file + ".webp", stats: base(cls), weaponMight: CLASSES[cls].weapon || 0,
+    classAbility: CLASSES[cls].ability, twistKey, twist }, extra || {});
+  // The eight pre-made heroes (rulebook "Pre-made heroes"), one male and one female per class, each with a personal twist.
+  const HEROES = {
+    garrick: hero("garrick", "Garrick Stoneforge", "Warrior", "his", "A scarred ex-gladiator.", "garrick-stoneforge", "pitfighter", "Pit Fighter: +1 Might in any fight with no soldiers with him."),
+    brynn:   hero("brynn", "Brynn Ashmantle", "Warrior", "her", "A blacksmith’s daughter.", "brynn-ashmantle", "smith", "Smith: weapons and armor cost 1 gold less in the town shop.",
+                  { discount: { weapon: 1, armor: 1 } }),
+    rowan:   hero("rowan", "Rowan Hale", "Ranger", "his", "A borderlands tracker.", "rowan-hale", "tracker", "Tracker: once per turn, look at the top mission card before entering a tile."),
+    lira:    hero("lira", "Lira Thornwood", "Ranger", "her", "A huntress raised by forest folk.", "lira-thornwood", "forager", "Forager: +1 Food the first time she enters a Forest tile each turn."),
+    cassian: hero("cassian", "Cassian Vey", "Diplomat", "his", "A merchant prince.", "cassian-vey", "haggler", "Haggler: buys market resources for 1 gold instead of 2.", { marketBuy: 1 }),
+    elowen:  hero("elowen", "Elowen March", "Diplomat", "her", "A former royal envoy.", "elowen-march", "court", "Court Secrets: +2 on fights against the king’s ring or fortress.", { kingFightBonus: 2 }),
+    torvald: hero("torvald", "Torvald Reyne", "Commander", "his", "An exiled general.", "torvald-reyne", "veteran", "Veteran: ignores the first soldier loss in each fight."),
+    kestra:  hero("kestra", "Kestra Vane", "Commander", "her", "A rebel captain.", "kestra-vane", "militia", "Militia Captain: hires soldiers for 2 gold instead of 3.", { soldierPrice: 2 }),
+    // Recruited heroes (Hard missions H2, H3, H5; names are placeholders in the rulebook). Class ability only, no personal twist.
+    rhea: hero("rhea", "Rhea Flint", "Commander", "her", "The captain of the besieged holdfast.", "../portraits/custom-warrior-f", null, null, { recruit: true }),
+    kael: hero("kael", "Kael Ashen", "Warrior", "his", "A famed wandering champion.", "../portraits/custom-warrior-m", null, null, { recruit: true }),
+    dara: hero("dara", "Dara Voss", "Ranger", "her", "A lieutenant who left the king’s service.", "../portraits/custom-ranger-f", null, null, { recruit: true })
+  };
+  const PREMADE = ["garrick", "brynn", "rowan", "lira", "cassian", "elowen", "torvald", "kestra"];
+  const RECRUIT_IDS = { "Rhea Flint": "rhea", "Kael Ashen": "kael", "Dara Voss": "dara" };
+  // The six approved make-your-own portraits (art/ui/portraits).
+  const PORTRAITS = ["custom-warrior-f", "custom-warrior-m", "custom-ranger-f", "custom-mage-f", "custom-mage-m", "custom-healer-m"].map(k => ({ key: k, src: "assets/portraits/" + k + ".webp" }));
 
   const MISSIONS = {
     E1: {
@@ -81,6 +101,7 @@ window.HCData = (function () {
     unitAP: 2, garrisonTarget: 7, buildAP: 1, houseLeadership: 1,
     // Milestone 6: the ring and the king
     ringTarget: 14, kingTarget: 20, kingPerRing: 2, kingMinSoldiers: 5, hardLoss: 2, hardXP: 3, boatAttackPenalty: 1, winTiles: 19,
+    recruitAP: 3, customBonusPoints: 2, // M7: a hero who joins you has 3 AP a turn; make-your-own heroes get 2 bonus points (no more than 1 per stat)
     build: { watchtower: { def: 2 }, fortress: { def: 4, hire: 2 } },
     shop: { water: 1, food: 1, herbs: 2, inn: 2, soldier: 3, hirePerTownPerTurn: 2, sellOldGear: 1, marketSell: 1, marketGemSell: 3, marketBuy: 2 }
   };
@@ -137,5 +158,5 @@ window.HCData = (function () {
     unexplored: { art: "assets/buildings/unexplored.webp", w: 357, h: 327, show: 100 }
   };
 
-  return { TERRAIN, RES_LABEL, HOME, buildBoard, HEROES, MISSIONS, RULES, COLORS, GEAR, SLOT_LABEL, STRUCTURES, STRUCT, PIECES, BUILD };
+  return { TERRAIN, RES_LABEL, HOME, buildBoard, HEROES, CLASSES, PREMADE, RECRUIT_IDS, PORTRAITS, MISSIONS, RULES, COLORS, GEAR, SLOT_LABEL, STRUCTURES, STRUCT, PIECES, BUILD };
 })();

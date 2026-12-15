@@ -16,7 +16,7 @@
     <div class="title-wrap">
       <img class="title-fortress" src="assets/tiles/fortress.webp" alt="">
       <h1>Hex Conquest</h1>
-      <p class="subtitle">Milestone 7 · Heroes</p>
+      <p class="subtitle">Milestone 8 · The full game</p>
       <div class="menu">
         <button id="btn-continue" class="big hidden">Continue</button>
         <p id="continue-note" class="continue-note hidden"></p>
@@ -30,13 +30,13 @@
   <section id="screen-intro" class="screen">
     <div class="setup">
       <div class="setup-left">
-        <p class="eyebrow">Choose your hero</p>
+        <p class="eyebrow" id="pick-eyebrow">Choose your hero</p>
         <div id="hero-grid" class="hero-grid"></div>
         <p class="eyebrow gap-top">Your saved heroes <span class="muted small">· kept on this device</span></p>
         <div id="custom-grid" class="hero-grid custom"></div>
       </div>
       <div class="setup-right">
-        <div class="portrait-frame"><img id="intro-portrait" alt=""></div>
+        <div class="setup-col"><div class="portrait-frame"><img id="intro-portrait" alt=""></div><div id="game-opts" class="game-opts"></div></div>
         <div class="intro-text">
           <p class="eyebrow" id="intro-eyebrow">Your hero</p>
           <h2 id="intro-name"></h2>
@@ -87,6 +87,7 @@
       <div id="legend"><span class="sw player"></span>Yours <span class="sw king"></span>King’s troops <span class="sw open"></span>Can move</div>
     </div>
     <aside id="side">
+      <div id="players-row" class="players-row hidden"></div>
       <div class="hero-head">
         <img id="side-portrait" alt="">
         <div>
@@ -101,6 +102,7 @@
       <div id="stats-line" class="stats-line"></div>
       <div id="preview" class="preview"></div>
       <div id="stock" class="stock"></div>
+      <div id="items-row" class="items-row hidden"></div>
       <div id="tile-panel" class="tile-panel"></div>
       <div class="side-buttons">
         <button id="btn-end" class="big primary">End Turn</button>
@@ -108,6 +110,7 @@
       </div>
       <ol id="log"></ol>
     </aside>
+    <div id="setup-panel" class="setup-panel hidden"></div>
   </section>
 
   <!-- Mission modal -->
@@ -152,6 +155,7 @@
         <div id="bt-banner" class="banner hidden"></div>
         <ul id="bt-gains" class="gains"></ul>
         <div class="row mp-btns"><button id="btn-battle-roll" class="big primary">Roll round 1</button><button id="btn-battle-retreat" class="big hidden">Retreat</button><button id="btn-battle-close" class="big primary hidden">Continue</button></div>
+        <div id="bt-defchoice" class="defchoice hidden"><p id="bt-def-text"></p><div class="row"><button id="btn-def-hold" class="big">Defender holds</button><button id="btn-def-retreat" class="big">Defender retreats</button></div></div>
       </div>
     </div>
   </div>
@@ -221,10 +225,33 @@
     </div>
   </div>
 
+  <!-- Milestone 8: pass the device (hidden draft hands, a new player's turn) -->
+  <div id="modal-cover" class="overlay hidden" style="z-index:2600">
+    <div class="panel narrow cover"><div id="cover-flag" class="cover-flag"></div><h2 id="cover-title"></h2><p id="cover-text"></p>
+      <div class="row"><button id="btn-cover-ok" class="big primary">Show my hand</button></div></div>
+  </div>
+  <!-- Milestone 8: a rare item card -->
+  <div id="modal-rare" class="overlay hidden" style="z-index:2200">
+    <div class="rare-wrap">
+      <div class="rcard" id="r-card"><img id="r-art" class="r-art" alt=""><img class="r-frame" src="assets/cards/frame-rare.webp" alt=""><div id="r-title" class="r-title"></div><div id="r-type" class="r-type"></div><div id="r-short" class="r-short"></div>
+        <img id="r-back" class="r-back hidden" src="assets/cards/back-rare.webp" alt=""></div>
+      <div class="rpanel"><p class="eyebrow" id="r-eyebrow">Rare item</p><h2 id="r-name"></h2><p id="r-text"></p><p id="r-note" class="muted"></p><div id="r-act" class="row wrap"></div></div>
+    </div>
+  </div>
+  <!-- Milestone 8: trade and alliances -->
+  <div id="modal-trade" class="overlay hidden" style="z-index:2150">
+    <div class="panel trade"><h2 id="tr-title">Trade &amp; alliances</h2><div id="tr-body"></div><div id="tr-msg" class="shop-msg"></div>
+      <div class="row"><button id="btn-trade-close" class="big ghost">Close</button></div></div>
+  </div>
+  <!-- Milestone 8: pick a town (Scroll of Return) -->
+  <div id="modal-pick" class="overlay hidden" style="z-index:2150">
+    <div class="panel narrow"><h2 id="pick-title"></h2><div id="pick-list" class="menu"></div><div class="row"><button id="btn-pick-cancel" class="big ghost">Cancel</button></div></div>
+  </div>
+
   <!-- Help -->
   <div id="modal-help" class="overlay hidden">
     <div class="panel help">
-      <h2>How to Play (Milestone 7)</h2>
+      <h2>How to Play (Milestone 8)</h2>
       <ul>
         <li>Tap a glowing tile next to your hero to move there. The badge shows the AP it costs.</li>
         <li>Unowned land costs <b>1 AP</b>. Forest, Hills, Mountain and Swamp cost <b>+1 AP</b> and add 1 Fatigue.</li>
@@ -245,6 +272,12 @@
         <li><b>Towns</b> have a shop (free, 0 AP): water, food, herbs, the inn (2 gold: uses your rest, clears all Fatigue), soldiers (3 gold, up to 2 per town per turn), gear in two tiers, and a market. <b>Campsites</b> sell only water and food.</li>
         <li><b>Heroes</b>: pick one of 8 pre-made heroes (class ability + personal twist), or make your own (class, name, portrait, 2 bonus points; class ability only). Saved heroes stay on this device and start every game fresh.</li>
         <li><b>Heroes who join you</b> (Rhea Flint, Kael Ashen, Dara Voss) are second heroes with 3 AP a turn and their own gauges. Tap a portrait at the top of the sidebar (or the hero on the board) to switch. Gold and the stockpile are shared. If a joined hero falls, they leave the game; only your starting hero’s death ends it.</li>
+        <li><b>Setup</b>: choose 1–6 players, the board and how to win. Drafting: tiles go down one at a time next to a hex already on the board (the fortress starts it). The six around the fortress are the king’s ring. Your first tile off the ring (not Ruins or River) is your home town. Then each player places 2 towns and 3 campsites on unowned tiles (not the ring, the fortress or Ruins). Solo: 6 tiles at a time.</li>
+        <li><b>Pass and play</b>: hand the device over when the cover screen asks. On your turn the king’s ring attacks only your tiles. Your first turn has no upkeep.</li>
+        <li><b>Rivals</b>: attack a rival’s tile next to your hero (2 AP). Empty: one roll vs 7 + its defense. Guarded: both sides roll (2d6 + Might + soldiers + defense for a hero; 1d6 + soldiers + defense for soldiers alone), ties to the defender unless you are a Warrior; the loser of a round loses 1. A city (any town) needs 5+ soldiers and is a 16+ fight with 2 losses per miss. A defender who loses a round may hold or retreat. Units alone may attack only empty rival tiles.</li>
+        <li><b>Trade &amp; alliances</b>: when your hero and theirs are each in one of their own towns, open the shop to trade or ally. Allies can’t attack each other; breaking an alliance takes effect at the start of your next turn.</li>
+        <li><b>Elimination</b>: if a starting hero dies in a multiplayer game, that player is out and their tiles become unowned. <b>Win modes</b>: default (king + 19 tiles), become king (still hold the fortress at the start of your next turn), or all 36 tiles.</li>
+        <li><b>Rare items</b>: entering one of your towns, roll 1d6 — on a 6 a rare item is for sale that visit (15 gold). Hard missions and missions on Ruins can also turn one up (1d6: 6).</li>
         <li>The game saves on this device after every action. <b>Continue</b> on the title screen picks up where you left off.</li>
       </ul>
       <div class="row"><button id="btn-help-close" class="big primary">Got it</button></div>

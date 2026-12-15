@@ -1,4 +1,4 @@
-/* Hex Conquest — Milestone 1–7 data. Rules values live here so they can be tuned without touching game code. */
+/* Hex Conquest — Milestone 1–8 data. Rules values live here so they can be tuned without touching game code. */
 window.HCData = (function () {
   const TERRAIN = {
     forest:   { name: "Forest",           img: "assets/tiles/forest.webp",   rough: true,  defBonus: 1, resource: ["lumber"],        resLabel: "Lumber" },
@@ -67,6 +67,29 @@ window.HCData = (function () {
     kael: hero("kael", "Kael Ashen", "Warrior", "his", "A famed wandering champion.", "../portraits/custom-warrior-m", null, null, { recruit: true }),
     dara: hero("dara", "Dara Voss", "Ranger", "her", "A lieutenant who left the king’s service.", "../portraits/custom-ranger-f", null, null, { recruit: true })
   };
+  // The 12-card rare item deck (rulebook Appendix B). 15 gold each when a town offers one.
+  const rare = (id, name, file, slot, type, text, short, gear) => ({ id, name, art: "assets/cards/rare-" + file + ".webp", slot, type, text, short, gear: gear || null });
+  const RARE = {
+    stormcaller: rare("stormcaller", "Stormcaller Blade", "stormcaller-blade", "weapon", "Weapon", "+3 Might.", "+3 Might", { n: 3 }),
+    crownbreaker: rare("crownbreaker", "Crown-Breaker Hammer", "crown-breaker-hammer", "weapon", "Weapon", "+2 Might, and +2 more when attacking the king’s ring or fortress.", "+2 Might; +2 more vs the king’s ring or fortress", { n: 2, kingBonus: 2 }),
+    wardens: rare("wardens", "Warden’s Plate", "wardens-plate", "armor", "Armor", "Blocks 3 losses per fight.", "Blocks 3 losses per fight", { n: 3 }),
+    cloak: rare("cloak", "Ranger’s Cloak", "rangers-cloak", "armor", "Armor", "Blocks 1 loss per fight; rough terrain costs no extra AP and adds no Fatigue.", "Blocks 1 loss; rough terrain: no extra AP, no Fatigue", { n: 1, rough: true }),
+    banner: rare("banner", "Banner of the Lost Legion", "banner-of-the-lost-legion", "trinket", "Trinket", "+2 Leadership; soldiers roll +1 when the hero isn’t with them.", "+2 Leadership; units roll +1 without the hero", { kind: "leadership", n: 2, banner: true }),
+    waterskin: rare("waterskin", "Endless Waterskin", "endless-waterskin", "trinket", "Trinket", "Moving never uses water.", "Moving never uses Water", { kind: null, n: 0, waterskin: true }),
+    lens: rare("lens", "Sage’s Lens", "sages-lens", "trinket", "Trinket", "+2 Wits; once per turn you may redraw a mission card.", "+2 Wits; redraw a mission once a turn", { kind: "wits", n: 2, lens: true }),
+    satchel: rare("satchel", "Bottomless Satchel", "bottomless-satchel", "trinket", "Trinket", "Food drops only every other turn.", "Food drops only every other turn", { kind: null, n: 0, satchel: true }),
+    ferryman: rare("ferryman", "Ferryman’s Coin", "ferrymans-coin", "use", "One use", "The hero’s party crosses one water tile with no boat.", "Cross one water tile with no boat"),
+    scroll: rare("scroll", "Scroll of Return", "scroll-of-return", "use", "One use", "Teleport the hero to any town you own.", "Teleport to a town you own"),
+    horn: rare("horn", "War Horn", "war-horn", "use", "One use", "Ignore the Leadership cap on soldiers for one fight.", "No Leadership cap for one fight"),
+    phoenix: rare("phoenix", "Phoenix Feather", "phoenix-feather", "use", "One use", "When the hero would drop to 0 Health, restore to full instead.", "At 0 Health: back to full")
+  };
+  // Win modes (rulebook "Winning & Alternate Modes").
+  const MODES = {
+    default: { name: "Overthrow the king", text: "Overthrow the king and hold at least 19 of the 36 tiles." },
+    king: { name: "Become king", text: "Overthrow the king, then still hold the fortress at the start of your next turn." },
+    all: { name: "Control all tiles", text: "Hold all 36 tiles." }
+  };
+
   const PREMADE = ["garrick", "brynn", "rowan", "lira", "cassian", "elowen", "torvald", "kestra"];
   const RECRUIT_IDS = { "Rhea Flint": "rhea", "Kael Ashen": "kael", "Dara Voss": "dara" };
   // The six approved make-your-own portraits (art/ui/portraits).
@@ -101,7 +124,9 @@ window.HCData = (function () {
     unitAP: 2, garrisonTarget: 7, buildAP: 1, houseLeadership: 1,
     // Milestone 6: the ring and the king
     ringTarget: 14, kingTarget: 20, kingPerRing: 2, kingMinSoldiers: 5, hardLoss: 2, hardXP: 3, boatAttackPenalty: 1, winTiles: 19,
-    recruitAP: 3, customBonusPoints: 2, // M7: a hero who joins you has 3 AP a turn; make-your-own heroes get 2 bonus points (no more than 1 per stat)
+    recruitAP: 3, customBonusPoints: 2,
+    rarePrice: 15, rareOn: 6, pvpEmptyTarget: 7, pvpLoss: 1, cityTarget: 16, cityLoss: 2, cityMinSoldiers: 5, handSize: 6, maxPlayers: 6, // M8
+    pvpXP: { empty: 1, defended: 2, city: 3 }, // M7: a hero who joins you has 3 AP a turn; make-your-own heroes get 2 bonus points (no more than 1 per stat)
     build: { watchtower: { def: 2 }, fortress: { def: 4, hire: 2 } },
     shop: { water: 1, food: 1, herbs: 2, inn: 2, soldier: 3, hirePerTownPerTurn: 2, sellOldGear: 1, marketSell: 1, marketGemSell: 3, marketBuy: 2 }
   };
@@ -158,5 +183,5 @@ window.HCData = (function () {
     unexplored: { art: "assets/buildings/unexplored.webp", w: 357, h: 327, show: 100 }
   };
 
-  return { TERRAIN, RES_LABEL, HOME, buildBoard, HEROES, CLASSES, PREMADE, RECRUIT_IDS, PORTRAITS, MISSIONS, RULES, COLORS, GEAR, SLOT_LABEL, STRUCTURES, STRUCT, PIECES, BUILD };
+  return { TERRAIN, RES_LABEL, HOME, buildBoard, COUNTS, RARE, MODES, HEROES, CLASSES, PREMADE, RECRUIT_IDS, PORTRAITS, MISSIONS, RULES, COLORS, GEAR, SLOT_LABEL, STRUCTURES, STRUCT, PIECES, BUILD };
 })();

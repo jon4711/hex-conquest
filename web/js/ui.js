@@ -1,4 +1,4 @@
-/* Hex Conquest — Milestones 1–7 UI */
+/* Hex Conquest — Milestones 1–8 UI */
 (function () {
   const D = window.HCData, G = window.HCGame, R = D.RULES;
   const $ = id => document.getElementById(id);
@@ -36,6 +36,9 @@
   let chosenColor = "red";
   let pieceOrder = {};
   const pc = () => (G.state ? G.playerColor() : D.COLORS.red);
+  // Milestone 8: every owner's colour (the king's gold, a player's colour, grey for buildings nobody holds)
+  const ownerCol = o => !o ? null : o === "king" ? { hex: R.kingColor, glow: R.kingColor, halo: R.kingColor } : (D.COLORS[G.colorOf(o)] || null);
+  const NOBODY = "#8d8d8d";
 
   // ---- Home-town flag: the art ships a grey "shade" layer of the flag (alpha = flag shape); we tint it with the player's colour ----
   const flagCache = {};
@@ -78,6 +81,7 @@
     show("title");
   }
   $("btn-new").onclick = () => {
+    roster = [];
     if (G.hasSave()) confirmBox("Start a new game?", "This replaces the game saved on this device.", intro);
     else intro();
   };
@@ -138,6 +142,7 @@
       $("intro-twist").textContent = H.twist;
     }
     $("btn-del-hero").classList.toggle("hidden", !c);
+    introM8();
     show("intro");
   }
   $("btn-begin").onclick = () => { const c = chosenCustom(); G.newGame(c || chosenHero.id, chosenColor); selected = null; unit = null; enterGame(); };
@@ -225,6 +230,21 @@
     $("over-cause").textContent = won ? "You overthrew the king and hold " + G.ownedSelectable() + " of the 36 tiles (the fortress too). Turn " + S.turn + "." : (S.deathCause || "");
     $("over-note").textContent = won ? "Default win: overthrow the king and control at least " + R.winTiles + " of the 36 tiles." : "In solo play, the game ends when your starting hero reaches 0 Health.";
     $("over-art").src = won ? "assets/tiles/fortress.webp" : (S.deathPortrait || G.heroDef(S.hero).portrait);
+    const HOW = { king: "crowned: the fortress held until the start of the next turn", all: "every one of the 36 tiles is held", default: "the king is overthrown and " + G.ownedSelectable() + " of the 36 tiles are held" };
+    if (won && G.isMP()) {
+      const w = G.playersView().find(p => p.pid === S.winner) || G.playersView()[S.cur];
+      $("over-title").textContent = w.label + " wins!"; $("over-title").style.color = D.COLORS[w.color].hex;
+      $("over-cause").textContent = w.name + ": " + HOW[S.winHow || "default"] + ".";
+      $("over-note").textContent = "Win mode: " + D.MODES[S.mode || "default"].name + " — " + D.MODES[S.mode || "default"].text + G.playersView().filter(p => p.eliminated).map(p => " " + p.label + " was eliminated.").join("");
+      if (w.portrait) $("over-art").src = w.portrait;
+    } else if (won && S.winHow && S.winHow !== "default") {
+      $("over-title").textContent = S.winHow === "king" ? "Victory! You are crowned" : "Victory! Every tile is yours"; $("over-title").style.color = "";
+      $("over-cause").textContent = "You won on turn " + S.turn + ": " + HOW[S.winHow] + ".";
+      $("over-note").textContent = "Win mode: " + D.MODES[S.winHow].name + " — " + D.MODES[S.winHow].text;
+    } else if (!won && G.isMP()) {
+      $("over-title").textContent = "Every hero has fallen"; $("over-title").style.color = "";
+      $("over-note").textContent = "In multiplayer, a player whose starting hero dies is eliminated. With nobody left, the king keeps his crown.";
+    } else $("over-title").style.color = "";
     overlay("modal-over", true);
   }
   function enterGame() { show("game"); buildBoard(); render(); if (G.reportOpen()) showReport(); else if (G.state.over) showOver(); else if (G.state.battle) openBattle(); else if (G.busy()) openMission(); }
@@ -252,6 +272,7 @@
       p.addEventListener("click", () => onTile(k));
       hit.appendChild(p);
     });
+    if (S.setup) setupSlots(hit);
     board.appendChild(hit);
     const layer = document.createElement("div"); layer.id = "pieces"; board.appendChild(layer);
     pieceOrder = {}; keys.forEach((k, i) => { pieceOrder[k] = i; });
@@ -262,6 +283,7 @@
 
   function onTile(k) {
     const S = G.state;
+    if (S.setup) { setupTap(k); return; }
     if (S.over) { showOver(); return; }
     if (unit) {
       if (k === unit.from) { unit = null; render(); return; }
@@ -284,6 +306,7 @@
       render();
       if (res.event && res.event.kind === "swamp") toast("Swamp check: " + res.event.total + " vs 7 — " + (res.event.pass ? "no sickness" : "+1 Fatigue"));
       if (res.mission) { flipNext = true; setTimeout(() => openMission(), 420); }
+      else afterTownRoll(res.rareRoll);
     } else {
       selected = (selected === k || k === S.hero.pos) ? null : k;
       render();
@@ -310,6 +333,9 @@
   function render() {
     // a win or loss reached outside a modal (a unit's claim, a move) still opens the game-over screen
     queueMicrotask(() => { const S = G.state; if (S && S.over && $("screen-game").classList.contains("active") && !document.querySelector(".overlay:not(.hidden)")) showOver(); });
+    if (G.state && G.state.setup) { renderSetup(); return; }
+    $("setup-panel").classList.add("hidden"); $("hero-token").style.display = "";
+    queueMicrotask(() => { if (G.state && G.mustPass() && !document.querySelector(".overlay:not(.hidden)")) { G.endTurn(); selected = null; unit = null; render(); showReport(); } });
     const S = G.state, h = S.hero, H = G.heroDef(h);
     // tiles: ownership glow
     Object.keys(S.tiles).forEach(k => {
@@ -318,8 +344,7 @@
       const glow = el.querySelector(".base-glow"), haloEl = el.querySelector(".base-halo"), ring = el.querySelector(".reach-ring");
       const pts = basePts(cx, cy, 1.07);
       glow.setAttribute("points", pts); haloEl.setAttribute("points", pts); ring.setAttribute("points", pts);
-      const color = t.owner === "player" ? pc().glow : t.owner === "king" ? R.kingColor : null;
-      const halo = t.owner === "player" ? pc().halo : R.kingColor;
+      const oc = ownerCol(t.owner), color = oc ? oc.glow : null, halo = oc ? oc.halo : null;
       if (color) {
         glow.style.stroke = color; haloEl.style.stroke = halo;
         glow.style.display = haloEl.style.display = "inline";
@@ -339,13 +364,13 @@
         const b = document.createElement("div");
         b.className = "badge" + (info.ok ? "" : " no") + (unit ? " unit" : "");
         b.style.left = c.x + "px"; b.style.top = (c.y + 6) + "px";
-        const atk = !unit && (t.owner === "king" || (t.t === "fortress" && t.owner !== "player")) ? G.attackInfo(k) : null;
+        const atk = !unit && (t.owner === "king" || (t.t === "fortress" && t.owner !== G.ME()) || (t.owner && t.owner !== G.ME()) || (!t.owner && G.isCity(t))) ? G.attackInfo(k) : null;
         if (atk && atk.ok) { b.className = "badge attack"; b.textContent = "⚔ Attack"; }
-        else if (info.ok) { cls += " reach"; b.textContent = (unit && (info.garrison || info.ringAttack) ? "⚔ " : "") + (info.ap === 0 ? "free" : info.ap + " AP"); }
-        else b.textContent = t.t === "fortress" ? "The king" : shortReason(info.reason);
+        else if (info.ok) { cls += " reach"; b.textContent = (unit && (info.garrison || info.ringAttack || info.rivalAttack) ? "⚔ " : "") + (info.ap === 0 ? "free" : info.ap + " AP"); }
+        else b.textContent = atk && !atk.ok && t.owner !== "king" && t.t !== "fortress" ? shortReason(atk.reason) : t.t === "fortress" ? (S.kingDown ? shortReason(info.reason) : "The king") : shortReason(info.reason);
         board.appendChild(b);
       }
-      if (t.owner === "player") {
+      if (t.owner === G.ME()) {
         const di = G.defenseInfo(k);
         if (di.attackers > 0) { const e = document.createElement("div"); e.className = "threat"; e.textContent = "⚔ " + di.attackers + (di.occupied ? "" : " · open"); e.style.left = (c.x + 56) + "px"; e.style.top = (c.y + 38) + "px"; board.appendChild(e); }
       } else if (t.owner === "king" && t.ring === 1) {
@@ -354,8 +379,8 @@
       if (k === selected) cls += " selected";
       p.setAttribute("class", cls);
       setReach(k, cls.indexOf(" reach") >= 0);
-      if (t.s) { const f = document.createElement("div"); f.className = "town-flag"; f.textContent = D.STRUCT[t.s].short; f.style.left = c.x + "px"; f.style.top = (c.y + 88) + "px"; f.style.borderColor = pc().halo; board.appendChild(f); }
-      if (t.mission && (t.owner !== "player" || t.reward) && k !== h.pos) { const m = document.createElement("div"); m.className = "mission-mark"; m.textContent = "!"; m.style.left = c.x + "px"; m.style.top = (c.y - 10) + "px"; board.appendChild(m); }
+      if (t.s) { const f = document.createElement("div"); f.className = "town-flag"; f.textContent = D.STRUCT[t.s].short; f.style.left = c.x + "px"; f.style.top = (c.y + 88) + "px"; f.style.borderColor = (ownerCol(t.owner) || { halo: NOBODY }).halo; board.appendChild(f); }
+      if (t.mission && (t.owner !== G.ME() || t.reward) && k !== h.pos) { const m = document.createElement("div"); m.className = "mission-mark"; m.textContent = "!"; m.style.left = c.x + "px"; m.style.top = (c.y - 10) + "px"; board.appendChild(m); }
     });
     // hero token
     const hc = centre(S.tiles[h.pos]), tok = $("hero-token"), onS = !!S.tiles[h.pos].s;
@@ -377,7 +402,7 @@
     });
 
     // sidebar
-    $("side-portrait").src = H.portrait; $("side-name").textContent = H.name; $("side-class").textContent = H.cls + (h.recruit ? " · joined hero (3 AP)" : H.custom ? " · your own hero" : ""); $("side-turn").textContent = S.turn;
+    $("side-portrait").src = H.portrait; $("side-name").textContent = H.name; $("side-class").textContent = H.cls + (h.recruit ? " · joined hero (3 AP)" : H.custom ? " · your own hero" : ""); $("side-turn").textContent = G.isMP() ? S.players[S.cur].turns + " · " + G.playerLabel(S.cur) + "’s turn" : S.turn;
     const ti = tok.querySelector("img"); if (ti && ti.getAttribute("src") !== H.portrait) ti.setAttribute("src", H.portrait);
     renderParty();
     $("ap-pips").innerHTML = pips(h.ap, h.apMax);
@@ -386,7 +411,7 @@
       gauge("fatigue", "Fatigue", h.fatigue, h.fatigueMax, h.fatigue >= R.fatiguePenaltyAt) + gauge("health", "Health", h.health, h.healthMax, h.health <= 2);
     const tb = h.gear.trinket, lead = G.leadershipCap() - 3;
     $("stats-line").innerHTML = "Might <b>" + h.stats.might + "</b> (+" + h.weaponMight + " weapon) · Wits <b>" + G.witsTotal() + "</b>" + (tb && tb.kind === "wits" ? " (+" + tb.n + ")" : "") + " · Endurance <b>" + h.stats.endurance +
-      "</b> · Leadership <b>" + lead + "</b>" + (tb && tb.kind === "leadership" ? " (+" + tb.n + ")" : "") + "<br>Armor <b>" + (h.gear.armor ? "blocks " + h.gear.armor.n : "none") + "</b> · Trinket <b>" + (tb ? "+" + tb.n + " " + (tb.kind === "wits" ? "Wits" : "Leadership") : "none") + "</b><br>XP <b>" + h.xp + "</b>" + (h.perks && h.perks.pathfinder ? " · Pathfinder" : "") + " · Gold " + ico("gold") + "<b>" + h.gold + "</b> · Soldiers <b>" + h.soldiers + "</b> · Tiles owned <b>" + G.ownedCount() + "</b>" + (S.kingDown ? ' · <span class="ok">King overthrown — hold ' + R.winTiles + "</span>" : "") +
+      "</b> · Leadership <b>" + lead + "</b>" + (tb && tb.kind === "leadership" ? " (+" + tb.n + ")" : "") + "<br>Armor <b>" + (h.gear.armor ? "blocks " + h.gear.armor.n : "none") + "</b> · Trinket <b>" + (tb ? (tb.rare ? tb.name : "+" + tb.n + " " + (tb.kind === "wits" ? "Wits" : "Leadership")) : "none") + "</b><br>XP <b>" + h.xp + "</b>" + (h.perks && h.perks.pathfinder ? " · Pathfinder" : "") + " · Gold " + ico("gold") + "<b>" + h.gold + "</b> · Soldiers <b>" + h.soldiers + "</b> · Tiles owned <b>" + G.ownedCount() + "</b>" + (S.kingDown ? ' · <span class="ok">King overthrown — hold ' + R.winTiles + "</span>" : "") +
       (G.fatiguePenalty() ? ' · <span class="bad">−1 on rolls (tired)</span>' : "") +
       (h.xp >= R.xpCost && !S.over ? ' <button id="btn-xp" class="chip use xp-btn">Spend XP</button>' : ' <button id="btn-xp" class="chip xp-btn ghosty">XP</button>');
     $("btn-xp").onclick = () => { if (G.busy()) { openMission(); return; } openXP(); };
@@ -401,6 +426,7 @@
     $("preview").className = "preview" + (pv.healthLoss ? " warn" : "");
     $("preview").textContent = pv.healthLoss ? "⚠ Next upkeep: Food " + h.food + "→" + pv.foodAfter + ", you lose " + pv.healthLoss + " Health" : "Next upkeep: Food " + h.food + "→" + pv.foodAfter + ", +" + R.homeGold + " gold";
     renderTilePanel();
+    renderM8Side(); renderRivals();
     $("btn-end").disabled = !!S.over;
     $("log").innerHTML = S.log.slice(0, 3).map(l => "<li>" + escapeHtml(l.msg) + "</li>").join("");
   }
@@ -411,14 +437,15 @@
     const t = G.state.tiles[k], c = centre(t), layer = $("pieces"), z = 901 + (pieceOrder[k] || 0);
     const hasS = !!t.s, hasP = !!t.p;
     // the tile's structure (town, camp, house, boat, bridge, watchtower, fortress)
-    let sp = $("piece-" + k), sig = hasS ? t.s + "|" + pc().hex + "|" + (flagLoaded ? 1 : 0) + "|" + hasP : "";
+    const sc = t.owner && t.owner !== "king" && ownerCol(t.owner) ? ownerCol(t.owner).hex : NOBODY;
+    let sp = $("piece-" + k), sig = hasS ? t.s + "|" + sc + "|" + (flagLoaded ? 1 : 0) + "|" + hasP : "";
     if (!hasS) { if (sp) sp.remove(); }
     else if (!sp || sp.dataset.sig !== sig) {
       if (sp) sp.remove();
       const S_ = D.STRUCT[t.s], w = S_.show * (hasP ? 0.86 : 1), h = w * S_.h / S_.w;
       sp = document.createElement("div"); sp.className = "bld struct " + t.s; sp.id = "piece-" + k; sp.dataset.sig = sig;
       sp.style.width = w + "px"; sp.style.height = h + "px"; sp.style.left = (c.x - w / 2 + (hasP ? -34 : 0)) + "px"; sp.style.top = (c.y + 42 - h) + "px"; sp.style.zIndex = z;
-      sp.innerHTML = structMarkup(t.s, pc().hex);
+      sp.innerHTML = structMarkup(t.s, sc);
       layer.appendChild(sp);
     }
     // the production building (mine, lumber camp)
@@ -449,7 +476,8 @@
     sd.style.zIndex = z + 2;
     sd.style.width = w + "px"; sd.style.height = h + "px";
     sd.style.left = (c.x - w / 2 + (hasS || hasP ? -50 : t.unexplored ? -40 : 0)) + "px"; sd.style.top = (c.y + (hasS || hasP ? 48 : 40) - h) + "px";
-    sd.classList.toggle("spent", t.owner === "player" && !(t.uap > 0));
+    sd.classList.toggle("spent", t.owner === G.ME() && !(t.uap > 0));
+    const soc = ownerCol(t.owner); sd.style.setProperty("--uc", soc && t.owner !== G.ME() ? soc.hex : "transparent"); sd.classList.toggle("rival", !!t.owner && t.owner !== G.ME());
     sd.classList.toggle("moving", !!unit && unit.from === k);
     sd.innerHTML = '<img alt="" src="' + P.art + '"><span class="count">' + t.soldiers + "</span>";
   }
@@ -463,6 +491,12 @@
     ring.style.filter = "drop-shadow(0 0 5px " + (reach ? "#9ff0b0" : "#ffffff") + ")";
   }
   function shortReason(r) {
+    if (/at least 5 soldiers/.test(r)) return "City: 5 soldiers";
+    if (/Allies|ally’s tile/.test(r)) return "Ally";
+    if (/rival’s tile/.test(r)) return "Rival";
+    if (/A city/.test(r)) return "City";
+    if (/Defended/.test(r)) return "Defended";
+    if (/Soldiers alone cannot take a city/.test(r)) return "City";
     if (/boat/.test(r)) return "Boat needed";
     if (/King/.test(r)) return "King’s land";
     if (/Water/.test(r)) return "No Water";
@@ -476,9 +510,10 @@
     const S = G.state, h = S.hero;
     if (unit) { renderUnitPanel(); return; }
     const k = selected || h.pos, t = S.tiles[k], T = D.TERRAIN[t.t];
-    const here = k === h.pos, mine = t.owner === "player";
-    let owner = mine ? '<span style="color:' + pc().halo + '">Yours</span>' : t.owner === "king" ? '<span style="color:' + R.kingColor + '">King’s troops</span>' : "Unclaimed";
-    if (t.t === "fortress") owner = '<span style="color:' + R.kingColor + '">The king</span>';
+    const here = k === h.pos, mine = t.owner === G.ME(), rival = !!t.owner && t.owner !== "king" && !mine;
+    let owner = mine ? '<span style="color:' + pc().halo + '">Yours</span>' : t.owner === "king" ? '<span style="color:' + R.kingColor + '">King’s troops</span>' : rival ? '<span style="color:' + ownerCol(t.owner).halo + '">' + G.labelOf(t.owner) + (G.allied(t.owner, G.ME()) ? " (your ally)" : " (rival)") + "</span>" : "Unclaimed";
+    if (t.t === "fortress" && !t.owner) owner = '<span style="color:' + R.kingColor + '">The king</span>';
+    if (t.t === "fortress" && t.owner === "king") owner = '<span style="color:' + R.kingColor + '">The king</span>';
     const traits = [];
     if (T.rough) traits.push("rough (+1 AP, +1 Fatigue)");
     if (T.extraWater) traits.push("+1 Water to enter");
@@ -491,11 +526,22 @@
     if (here && t.mission && (!mine || t.reward)) {
       const ai = G.attemptInfo();
       html += "<div>Mission: <b>" + D.MISSIONS[t.mission].title + "</b>" + (t.reward && mine ? " (reward only)" : "") + (ai.ok ? "" : ' — <span class="bad">' + ai.reason + "</span>") + "</div>" +
-        '<button id="btn-open-mission" class="primary">' + (G.busy() ? "Back to the mission" : ai.ok ? "Attempt mission (2 AP)" : "View mission") + "</button>";
+        '<button id="btn-open-mission" class="primary">' + (G.busy() ? "Back to the mission" : ai.ok ? "Attempt mission (2 AP)" : "View mission") + "</button>" +
+        (G.redrawInfo().ok ? '<button id="btn-redraw" class="sm">Redraw (Sage’s Lens)</button>' : "");
     }
     if (t.owner === "king" && t.ring === 1) html += '<div class="bad">Ring troops: ' + t.troops + "." + (S.kingDown ? " Leaderless: no more attacks." : " Each turn it attacks your tiles next to it.") + "</div>";
-    if (t.t === "fortress" && t.owner !== "player") html += '<div class="bad">The king: challenge ' + R.kingTarget + " + " + R.kingPerRing + " per ring tile he holds (" + G.kingRingHeld() + ") = " + (R.kingTarget + R.kingPerRing * G.kingRingHeld()) + ". Attack from a ring tile you hold, with " + R.kingMinSoldiers + "+ soldiers, after taking all 6 or taking one this turn.</div>";
-    if (!here && (t.owner === "king" || (t.t === "fortress" && t.owner !== "player"))) {
+    if (t.t === "fortress" && !S.kingDown && t.owner !== G.ME()) html += '<div class="bad">The king: challenge ' + R.kingTarget + " + " + R.kingPerRing + " per ring tile he holds (" + G.kingRingHeld() + ") = " + (R.kingTarget + R.kingPerRing * G.kingRingHeld()) + ". Attack from a ring tile you hold, with " + R.kingMinSoldiers + "+ soldiers, after taking all 6 or taking one this turn.</div>";
+    if (!here && (rival || (!t.owner && (t.s === "home" || t.s === "town")))) { // Milestone 8: a rival's tile or an unowned city
+      const ai = G.attackInfo(k);
+      if (ai.ok) {
+        const d = ai.def;
+        html += "<div>" + (ai.mode === "city" ? "City fight: need <b>" + ai.target + "</b> each round, " + R.cityLoss + " losses per miss" + (d.any ? "; defenders: " + defTxt(d) : "; no defenders — one hit takes it") :
+          ai.mode === "empty" ? "Empty tile: one roll, need <b>" + ai.target + "</b> (7 + defense " + G.defBonus(k) + ")" : "Defended: " + defTxt(d) + " — opposed rolls, " + R.pvpLoss + " loss per lost round") +
+          " · " + Math.round(ai.pct * 100) + "% a round</div>";
+      } else html += '<div class="muted">' + ai.reason + "</div>";
+      html += '<button id="btn-attack" class="primary"' + (ai.ok ? "" : " disabled") + ">" + (G.isCity(t) ? "Attack the city (2 AP)" : "Attack (2 AP)") + "</button>";
+    }
+    if (!here && (t.owner === "king" || (t.t === "fortress" && !S.kingDown && t.owner !== G.ME()))) {
       const ai = G.attackInfo(k);
       html += (ai.ok ? "<div>" + (ai.king ? "Fight the king" : "Ring fight") + ": need <b>" + ai.target + "</b>" + (ai.king ? "" : " · " + ai.troops + " hit" + (ai.troops === 1 ? "" : "s") + " to take it") + " · " + ai.chance + "/36 a round" + (ai.boat ? " · −1 by boat" : "") + (ai.court ? " · +" + ai.court + " Court Secrets" : "") + "</div>" : '<div class="bad">' + ai.reason + "</div>") +
         '<button id="btn-attack" class="primary"' + (ai.ok ? "" : " disabled") + ">" + (t.t === "fortress" ? "Attack the king (2 AP)" : "Attack (2 AP)") + "</button>";
@@ -528,6 +574,7 @@
     if (here && mine) html += '<button id="btn-build" class="sm wide">Build… (1 AP + resources)</button>';
     $("tile-panel").innerHTML = html;
     const bm = $("btn-open-mission"); if (bm) bm.onclick = openMission;
+    const rd = $("btn-redraw"); if (rd) rd.onclick = () => { const r = G.redraw(); if (!r.ok) { toast(r.reason); return; } render(); flipNext = true; openMission(); };
     const ba = $("btn-attack"); if (ba) ba.onclick = () => { const r = G.attackStart(k); if (!r.ok) { toast(r.reason); return; } selected = null; render(); openBattle(); };
     const rb = $("btn-rest"); if (rb) rb.onclick = () => { const r = G.rest(); if (r.ok) toast("Rested: Water and Food full, Fatigue " + G.state.hero.fatigue); render(); };
     const sb = $("btn-shop"); if (sb) sb.onclick = openShop;
@@ -536,6 +583,12 @@
     const tk = $("btn-take"); if (tk) tk.onclick = () => { const r = G.pickUp(); if (!r.ok) toast(r.reason); render(); };
     const bu = $("btn-unit"); if (bu) bu.onclick = () => { unit = { from: k, n: t.soldiers }; selected = k; render(); };
     const bb = $("btn-build"); if (bb) bb.onclick = openBuild;
+  }
+  function defTxt(d) {
+    if (!d || !d.any) return "nobody";
+    const bits = []; if (d.hero) bits.push(d.name + " (2d6 + " + d.mod + ")"); else bits.push("units only (1d6 + " + d.mod + ")");
+    if (d.ts) bits.push(d.ts + " soldier" + (d.ts > 1 ? "s" : "") + " on the tile"); if (d.party) bits.push(d.party + " with the hero");
+    return bits.join(", ");
   }
   function renderUnitPanel() {
     const S = G.state, t = S.tiles[unit.from], T = D.TERRAIN[t.t];
@@ -704,7 +757,7 @@
   }
   function choiceHtml() {
     const c = G.state.choices[0]; if (!c) return "";
-    return '<div id="m-choice"><p>' + escapeHtml(c.title) + ":</p><div id=\"m-choice-btns\" class=\"row\">" + c.opts.map(o => '<button class="big" id="btn-choose-' + o.key + '" data-key="' + o.key + '">' + (RES_ICON[o.key] ? ico(RES_ICON[o.key]) : "") + escapeHtml(o.label) + "</button>").join("") + "</div></div>";
+    return '<div id="m-choice">' + (c.rare ? miniRare(c.rare) : "") + "<p>" + escapeHtml(c.title) + ":</p><div id=\"m-choice-btns\" class=\"row\">" + c.opts.map(o => '<button class="big" id="btn-choose-' + o.key + '" data-key="' + o.key + '">' + (RES_ICON[o.key] ? ico(RES_ICON[o.key]) : "") + escapeHtml(o.label) + "</button>").join("") + "</div></div>";
   }
   function wireChoices(after) { document.querySelectorAll("#m-choice-btns button").forEach(btn => btn.onclick = () => { G.chooseReward(btn.dataset.key); render(); after(); }); }
   function renderChoicesOnly() {
@@ -750,6 +803,8 @@
   function openBattle() { renderBattle(false); overlay("modal-battle", true); }
   function renderBattle(animate) {
     const S = G.state, v = G.battleView(); if (!v) { overlay("modal-battle", false); return; }
+    if (v.kind === "pvp" || v.kind === "city") { renderPvp(v, animate); return; }
+    $("bt-defchoice").classList.add("hidden");
     const t = S.tiles[v.tile], T = D.TERRAIN[t.t], king = v.kind === "king";
     $("bt-art").src = T.img;
     $("bt-title").textContent = king ? "The king’s fortress" : "Ring fight — the king’s " + T.name;
@@ -787,15 +842,17 @@
   // ---- Turn report: king's attack, then upkeep ----
   function showReport() {
     const S = G.state, rep = S.turnReport; if (!rep) return;
-    $("rep-title").textContent = rep.upkeep ? "Turn " + rep.ended + " ends — Turn " + rep.turn + " begins" : "Turn " + rep.ended + " ends";
+    $("rep-title").textContent = rep.mp ? (rep.start ? rep.to + " goes first" : rep.from + "’s turn ends" + (S.over ? "" : " — pass to " + rep.to)) : rep.upkeep ? "Turn " + rep.ended + " ends — Turn " + rep.turn + " begins" : "Turn " + rep.ended + " ends";
+    $("rep-title").style.color = rep.mp && rep.toColor && D.COLORS[rep.toColor] ? D.COLORS[rep.toColor].hex : "";
+    const yours = rep.mp ? rep.from + "’s " : "your ";
     $("rep-attacks").innerHTML = rep.attacks.length ? rep.attacks.map(a => {
       const cls = a.result === "held" || a.result === "armor" ? "held" : "hit";
       const def = a.occupied ? "2d6" + (a.bonus ? "+" + a.bonus : "") + (a.penalty ? "−1" : "") + ": " + a.dice[0] + "+" + a.dice[1] + (a.bonus ? "+" + a.bonus : "") + (a.penalty ? "−1" : "") + " = " + a.defense : "empty tile: flat " + a.defense;
       const out = { held: "Held.", lost: "Tile lost!", soldier: "−1 soldier.", health: "−1 Health.", armor: "Your armor blocked the loss." }[a.result];
-      return '<div class="rep-row ' + cls + '"><b>' + a.from + " → your " + a.tile + "</b>: " + out + '<div class="math">King 1d6+3: ' + a.king.die + "+3 = " + a.king.total + " vs " + def + (a.king.total === a.defense ? " (a tie: the defender wins)" : "") + "</div></div>";
-    }).join("") : '<div class="muted">None of your tiles touch the king’s ring, so nothing attacked.</div>';
+      return '<div class="rep-row ' + cls + '"><b>' + a.from + " → " + yours + a.tile + "</b>: " + out + '<div class="math">King 1d6+3: ' + a.king.die + "+3 = " + a.king.total + " vs " + def + (a.king.total === a.defense ? " (a tie: the defender wins)" : "") + "</div></div>";
+    }).join("") : '<div class="muted">' + (rep.start ? "The game begins." : "None of " + yours + "tiles touch the king’s ring, so nothing attacked.") + "</div>";
     const up = rep.upkeep;
-    if (!up) { $("rep-upkeep").innerHTML = '<div class="muted">No upkeep — the game is over.</div>'; }
+    if (!up) { $("rep-upkeep").innerHTML = rep.first && !S.over ? '<div class="muted">' + (rep.mp ? rep.to + "’s" : "Your") + " first turn: no upkeep yet.</div>" + (rep.refill ? '<div class="rep-row muted">The king’s ring is back to full strength (' + R.ringTroops + " troops each).</div>" : "") : '<div class="muted">No upkeep — the game is over.</div>'; }
     else {
       let h = "";
       up.production.forEach(p => { const m = Object.keys(RES_ICON).find(r => p.toLowerCase().includes((D.RES_LABEL[r] || r).toLowerCase())); h += '<div class="rep-row">' + (m ? resIco(m) : "") + escapeHtml(p) + "</div>"; });
@@ -812,12 +869,12 @@
       $("rep-upkeep").innerHTML = h;
       document.querySelectorAll("#rep-upkeep button[data-tile]").forEach(b => b.onclick = () => { G.setPick(b.dataset.tile, b.dataset.opt); showReport(); });
     }
-    $("btn-begin-turn").textContent = S.over ? "Continue" : "Begin turn " + rep.turn;
+    $("btn-begin-turn").textContent = S.over ? "Continue" : rep.mp ? "I’m " + rep.to + " — begin my turn" : "Begin turn " + rep.turn;
     overlay("modal-report", true);
   }
   $("btn-begin-turn").onclick = () => {
     G.beginTurn(); overlay("modal-report", false); selected = null; render();
-    if (G.state.over) showOver(); else toast("Turn " + G.state.turn + ": AP refilled to " + G.state.hero.apMax);
+    if (G.state.over) showOver(); else if (G.mustPass()) { G.endTurn(); render(); showReport(); } else toast((G.isMP() ? G.playerLabel(G.state.cur) + "’s turn" : "Turn " + G.state.turn) + ": AP refilled to " + G.state.hero.apMax);
   };
 
   // ---- Milestone 3: the shop ----
@@ -843,6 +900,7 @@
         '</div><div class="shop-col"><div class="camp-note"><h3>Fortress</h3><p>+4 defense on this tile (on top of the +2 for a building). Rest here (1 AP) to refill Water and Food, remove 2 Fatigue and heal to full Health.</p></div></div>';
       $("shop-msg").textContent = shopMsg;
       document.querySelectorAll("#shop-cols [data-act]").forEach(b => b.onclick = () => shopAct(b.dataset.act, b.dataset.arg));
+      shopM8();
       return;
     }
     // supplies
@@ -881,6 +939,7 @@
     $("shop-cols").innerHTML = '<div class="shop-col">' + c1 + '</div><div class="shop-col">' + c2 + "</div>" + (c3 ? '<div class="shop-col">' + c3 + "</div>" : "");
     $("shop-msg").textContent = shopMsg;
     document.querySelectorAll("#shop-cols [data-act]").forEach(b => b.onclick = () => shopAct(b.dataset.act, b.dataset.arg));
+    shopM8();
   }
   function shopAct(act, arg) {
     let r = { ok: false, reason: "?" };
@@ -928,6 +987,259 @@
   $("btn-menu-restart").onclick = () => { overlay("modal-menu", false); confirmBox("Start over?", "This erases the current game on this device.", () => { G.clearSave(); intro(); }); };
   $("btn-over-new").onclick = () => { overlay("modal-over", false); G.clearSave(); intro(); };
   $("btn-over-title").onclick = () => { overlay("modal-over", false); G.clearSave(); title(); };
+
+  // ==================== Milestone 8: setup options, the draft, pass-and-play, rivals, trade, rare items ====================
+  const urlQuick = /[?&]board=quick/.test(location.search);
+  let gopt = { n: 1, draft: !urlQuick, mode: "default" }, roster = [];
+  const takenHeroes = () => roster.map(r => typeof r.spec === "string" ? r.spec : r.spec.cid);
+  const takenColors = () => roster.map(r => r.color);
+  function introM8() {
+    const n = gopt.n, seated = roster.length;
+    if (takenColors().includes(chosenColor)) { chosenColor = Object.keys(D.COLORS).find(k => !takenColors().includes(k)); drawSwatches(); }
+    document.querySelectorAll("#color-pick .swatch").forEach(b => { if (takenColors().includes(b.dataset.color)) { b.disabled = true; b.classList.add("taken"); } });
+    document.querySelectorAll(".hcard[data-id],.hcard[data-cid]").forEach(b => { if (takenHeroes().includes(b.dataset.id || b.dataset.cid)) { b.disabled = true; b.classList.add("taken"); } });
+    $("pick-eyebrow").textContent = n > 1 ? "Player " + (seated + 1) + " of " + n + ": choose your hero" : "Choose your hero";
+    $("intro-eyebrow").textContent = n > 1 ? "Player " + (seated + 1) + "’s hero" : $("intro-eyebrow").textContent;
+    $("btn-begin").textContent = n > 1 && seated < n - 1 ? "Next: Player " + (seated + 2) + " →" : n > 1 ? "Begin — lay the board" : gopt.draft ? "Begin — lay the board" : "Begin";
+    $("btn-intro-back").textContent = seated ? "← Player " + seated : "Back";
+    let html = '<p class="eyebrow">Players</p><div class="opt-row">' + [1, 2, 3, 4, 5, 6].map(i => '<button class="opt' + (i === n ? " sel" : "") + '" id="pl-' + i + '"' + (seated ? " disabled" : "") + ">" + i + "</button>").join("") + "</div>";
+    html += '<p class="eyebrow">Board</p><div class="opt-col"><button class="opt' + (gopt.draft || n > 1 ? " sel" : "") + '" id="brd-draft">Draft the tiles</button><button class="opt' + (!gopt.draft && n === 1 ? " sel" : "") + '" id="brd-quick"' + (n > 1 ? " disabled" : "") + ">Ready-made board (solo)</button></div>";
+    html += '<p class="eyebrow">How to win</p><div class="opt-col">' + Object.keys(D.MODES).map(m => '<button class="opt' + (m === gopt.mode ? " sel" : "") + '" id="mode-' + m + '">' + D.MODES[m].name + "</button>").join("") + "</div>";
+    html += '<p class="small muted opt-note">' + D.MODES[gopt.mode].text + "</p>";
+    if (seated) html += '<p class="small opt-note">Seated: ' + roster.map(r => '<b style="color:' + D.COLORS[r.color].hex + '">' + D.COLORS[r.color].name + "</b> " + escapeHtml(r.name)).join(" · ") + "</p>";
+    $("game-opts").innerHTML = html;
+    for (let i = 1; i <= 6; i++) $("pl-" + i).onclick = () => { gopt.n = i; if (i > 1) gopt.draft = true; intro(); };
+    $("brd-draft").onclick = () => { gopt.draft = true; intro(); };
+    $("brd-quick").onclick = () => { if (gopt.n === 1) { gopt.draft = false; intro(); } };
+    Object.keys(D.MODES).forEach(m => { $("mode-" + m).onclick = () => { gopt.mode = m; intro(); }; });
+  }
+  $("btn-begin").onclick = () => {
+    const c = chosenCustom(), spec = c || chosenHero.id, name = c ? c.name : D.HEROES[chosenHero.id].name;
+    if (takenHeroes().includes(c ? c.cid : chosenHero.id)) { $("intro-twist").textContent = "That hero is already taken — pick another."; return; }
+    if (gopt.n > 1 && roster.length < gopt.n - 1) {
+      roster.push({ spec, color: chosenColor, name });
+      const freeHero = D.PREMADE.find(id => !takenHeroes().includes(id)); chosenHero = { kind: "pre", id: freeHero };
+      intro(); return;
+    }
+    const players = roster.concat([{ spec, color: chosenColor, name }]); roster = [];
+    G.newGame(spec, chosenColor, { players: gopt.n > 1 ? players : null, draft: gopt.draft || gopt.n > 1, mode: gopt.mode });
+    selected = null; unit = null; coverSeat = null; handSel = 0; enterGame();
+  };
+  $("btn-intro-back").onclick = () => { if (roster.length) { const r = roster.pop(); chosenColor = r.color; chosenHero = typeof r.spec === "string" ? { kind: "pre", id: r.spec } : { kind: "custom", cid: r.spec.cid }; intro(); } else title(); };
+
+  // ----- the draft on the board -----
+  let handSel = 0, coverSeat = null;
+  function setupSlots(hit) {
+    const v = G.setupView(); if (!v || v.phase !== "tiles") return;
+    v.slots.forEach(k => {
+      const c = centre(G.slotCoords(k));
+      const p = document.createElementNS("http://www.w3.org/2000/svg", "polygon");
+      p.setAttribute("points", facePts(c.x, c.y, 0.9)); p.setAttribute("class", "slot" + (G.slotCoords(k).ring === 1 ? " ring" : "")); p.id = "slot-" + k;
+      p.addEventListener("click", () => setupTap(k));
+      hit.appendChild(p);
+    });
+  }
+  function renderSetup() {
+    const S = G.state, v = G.setupView(); if (!v) return;
+    buildBoard();
+    $("hero-token").style.display = "none";
+    document.querySelectorAll(".ally-token,.rival-token,.badge,.town-flag,.mission-mark,.troops,.threat,#party-badge").forEach(e => e.remove());
+    Object.keys(S.tiles).forEach(k => {
+      const t = S.tiles[k], el = $("tile-" + k), cx = TW / 2, cy = IMG_H - ANCHOR, pts = basePts(cx, cy, 1.07);
+      const glow = el.querySelector(".base-glow"), haloEl = el.querySelector(".base-halo"), ring = el.querySelector(".reach-ring");
+      glow.setAttribute("points", pts); haloEl.setAttribute("points", pts); ring.setAttribute("points", pts);
+      const oc = ownerCol(t.owner);
+      if (oc) { glow.style.stroke = oc.glow; haloEl.style.stroke = oc.halo; glow.style.display = haloEl.style.display = "inline"; } else glow.style.display = haloEl.style.display = "none";
+      placePieces(k);
+      const p = $("hit-" + k); p.setAttribute("class", "hit" + (v.phase === "structs" && v.slots.includes(k) ? " reach slot-ok" : ""));
+      setReach(k, v.phase === "structs" && v.slots.includes(k));
+    });
+    const col = D.COLORS[v.color], sp = $("setup-panel");
+    sp.classList.remove("hidden"); sp.style.setProperty("--pc", col.hex);
+    let html = '<p class="eyebrow">Setup · ' + D.MODES[S.mode || "default"].name + "</p><h2>" + (v.phase === "tiles" ? "Lay the board" : "Towns and campsites") + "</h2>";
+    html += '<div class="sp-who"><span class="dot" style="background:' + col.hex + '"></span><b>' + v.label + "</b>" + (v.mp ? (v.phase === "tiles" ? " — your hand" : " — your placement") : "") + "</div>";
+    if (v.phase === "tiles") {
+      if (handSel >= v.hand.length) handSel = 0;
+      const hidden = v.mp && coverSeat !== v.seat;
+      html += '<div class="hand' + (hidden ? " hidden-hand" : "") + '">' + v.hand.map((t, i) => '<button class="htile' + (i === handSel ? " sel" : "") + '" id="hand-' + i + '" data-i="' + i + '"><img alt="" src="' + D.TERRAIN[t].img + '"><span>' + D.TERRAIN[t].name + "</span></button>").join("") + "</div>";
+      html += '<p>Placed <b>' + v.placed + "</b> of 36" + (v.mp ? " · " + v.pile + " left to deal" : " · hand " + v.hand6 + " of 6") + "</p>";
+      html += '<p class="small muted">Tap a tile in your hand, then a dashed space touching the board. The six spaces around the fortress (gold) are the king’s ring: tiles there start with ' + R.ringTroops + " troops. " +
+        (v.hasHome ? "Your home town is placed." : "<b>Your first tile off the ring (not Ruins or River) becomes your home town.</b>") + (v.mp ? " After each tile, the hands pass on." : " Place all 6 before you draw the next 6.") + "</p>";
+    } else {
+      const name = { home: "your home town", town: "a town", camp: "a campsite" }[v.kind];
+      html += "<p>Place <b>" + name + "</b> on a glowing tile.</p><p class=\"small muted\">Unowned tiles only — not the fortress, a ring tile or Ruins. " + (v.mp ? "Each player places 2 towns and 3 campsites, in turn." : "You place 2 towns and 3 campsites.") + " They start as yours and have no mission. " + v.left + " placement" + (v.left > 1 ? "s" : "") + " left.</p>";
+    }
+    html += '<ol class="sp-log">' + S.log.slice(0, 5).map(l => "<li>" + escapeHtml(l.msg) + "</li>").join("") + "</ol>";
+    html += '<div class="row"><button id="btn-setup-menu" class="big ghost">Menu</button></div>';
+    sp.innerHTML = html;
+    sp.querySelectorAll(".htile").forEach(b => b.onclick = () => { handSel = +b.dataset.i; renderSetup(); });
+    $("btn-setup-menu").onclick = () => overlay("modal-menu", true);
+    if (v.phase === "tiles" && v.mp && coverSeat !== v.seat && $("modal-cover").classList.contains("hidden")) showCover(v);
+  }
+  function showCover(v) {
+    $("cover-flag").style.background = D.COLORS[v.color].hex;
+    $("cover-title").textContent = "Pass to " + v.label;
+    $("cover-text").textContent = "Your tiles are hidden. Hand the device to the " + v.label + " player, then tap below to see the hand.";
+    $("btn-cover-ok").textContent = "I’m " + v.label + " — show my hand";
+    $("btn-cover-ok").onclick = () => { coverSeat = v.seat; overlay("modal-cover", false); renderSetup(); };
+    overlay("modal-cover", true);
+  }
+  function setupTap(k) {
+    const v = G.setupView(); if (!v) return;
+    if (v.phase === "tiles") {
+      if (v.mp && coverSeat !== v.seat) { showCover(v); return; }
+      const r = G.placeTile(Math.min(handSel, v.hand.length - 1), k); if (!r.ok) { toast(r.reason); return; }
+      handSel = 0; if (r.home) toast((v.mp ? v.label + "’s" : "Your") + " home town is on the board.");
+    } else { const r = G.placeStruct(k); if (!r.ok) { toast(r.reason); return; } }
+    if (!G.state.setup) { $("setup-panel").classList.add("hidden"); buildBoard(); render(); if (G.reportOpen()) showReport(); else toast("The board is ready. Turn 1!"); return; }
+    render();
+  }
+
+  // ----- the sidebar: players, rare items in hand -----
+  function renderM8Side() {
+    const S = G.state, mp = G.isMP(), pr = $("players-row");
+    pr.classList.toggle("hidden", !mp);
+    if (mp) pr.innerHTML = G.playersView().map(p => '<div class="pchip' + (p.cur ? " cur" : "") + (p.eliminated ? " out" : "") + '" id="pchip-' + p.i + '" style="--c:' + D.COLORS[p.color].hex + '" title="' + escAttr(p.name) + '"><span class="dot"></span><b>' + p.label + "</b> " + (p.eliminated ? "out" : p.tiles + " tiles") + (p.ally ? ' <span class="ally">' + (p.breaking ? "ally (ending)" : "ally") + "</span>" : "") + "</div>").join("");
+    const h = S.hero, items = G.itemsView(), rareGear = ["weapon", "armor", "trinket"].map(s => h.gear[s]).filter(x => x && x.rare);
+    const ir = $("items-row"), show = items.length || rareGear.length || h.horn;
+    ir.classList.toggle("hidden", !show);
+    if (!show) { ir.innerHTML = ""; return; }
+    ir.innerHTML = '<span class="muted small">Rare:</span> ' + rareGear.map(g => '<span class="chip rare" data-rare="' + g.rare + '">' + escapeHtml(g.name) + "</span>").join("") +
+      items.map(x => x.use ? '<button class="chip use rare" id="btn-item-' + x.id + '" data-item="' + x.id + '">' + escapeHtml(x.name) + " · use</button>" : '<span class="chip rare" data-rare="' + x.id + '" title="' + escAttr(x.short) + '">' + escapeHtml(x.name) + "</span>").join("") +
+      (h.horn ? '<span class="chip ok">War Horn sounded: no Leadership cap next fight</span>' : "");
+    ir.querySelectorAll("[data-rare]").forEach(b => b.onclick = () => openRare(b.dataset.rare, "view"));
+    const sc = $("btn-item-scroll"); if (sc) sc.onclick = () => openScroll();
+    const hn = $("btn-item-horn"); if (hn) hn.onclick = () => { const r = G.useHorn(); toast(r.ok ? "War Horn sounded: your next fight ignores the Leadership cap." : r.reason); render(); };
+  }
+  function renderRivals() {
+    const S = G.state, rv = G.rivals();
+    document.querySelectorAll(".rival-token").forEach(e => { if (!rv.some(x => "rival-" + x.pid + "-" + x.hid === e.id)) e.remove(); });
+    rv.forEach((x, i) => {
+      let el = $("rival-" + x.pid + "-" + x.hid);
+      if (!el) { el = document.createElement("div"); el.className = "rival-token"; el.id = "rival-" + x.pid + "-" + x.hid; el.innerHTML = '<img alt=""><span class="rt-sold"></span>'; $("board").appendChild(el); }
+      const img = el.querySelector("img"); if (img.getAttribute("src") !== x.portrait) img.setAttribute("src", x.portrait);
+      const c = centre(S.tiles[x.pos]), same = rv.filter(y => y.pos === x.pos).indexOf(x);
+      el.style.left = (c.x + 34 + same * 20) + "px"; el.style.top = (c.y - 64 - same * 10) + "px";
+      el.style.borderColor = D.COLORS[x.color].hex; el.title = x.label + ": " + x.name + " · ♥ " + x.health + " · " + x.soldiers + " soldiers";
+      el.querySelector(".rt-sold").textContent = x.soldiers ? "⚔ " + x.soldiers : ""; el.querySelector(".rt-sold").style.display = x.soldiers ? "block" : "none";
+      el.onclick = () => onTile(x.pos);
+    });
+  }
+  function openScroll() {
+    const S = G.state, opts = G.scrollTargets();
+    if (!opts.length) { toast("You own no other town to return to."); return; }
+    $("pick-title").textContent = "Scroll of Return: where to?";
+    $("pick-list").innerHTML = opts.map(k => '<button class="big" id="pick-' + k + '" data-k="' + k + '">' + (S.tiles[k].s === "home" ? "Home town" : "Town") + " · " + D.TERRAIN[S.tiles[k].t].name + "</button>").join("");
+    $("pick-list").querySelectorAll("button").forEach(b => b.onclick = () => { overlay("modal-pick", false); const r = G.useScroll(b.dataset.k); if (!r.ok) { toast(r.reason); return; } selected = null; render(); toast(G.state.log[0].msg); afterTownRoll(r.rareRoll); });
+    $("btn-pick-cancel").onclick = () => overlay("modal-pick", false);
+    overlay("modal-pick", true);
+  }
+  function afterTownRoll(rr) { if (rr && rr.offer) setTimeout(() => openRare(rr.offer, "shop", true), 300); }
+
+  // ----- the rare item card (approved frame + back) -----
+  function openRare(id, mode, flip) {
+    const it = D.RARE[id], S = G.state; if (!it) return;
+    $("r-art").src = it.art; $("r-title").textContent = it.name; $("r-type").textContent = it.type; $("r-short").textContent = it.short;
+    $("r-name").textContent = it.name; $("r-text").textContent = it.text; $("r-eyebrow").textContent = mode === "shop" ? "Rare item for sale · " + R.rarePrice + " gold" : "Rare item";
+    const back = $("r-back"); back.classList.add("hidden"); back.classList.remove("flip");
+    if (flip) { back.classList.remove("hidden"); void back.offsetWidth; back.classList.add("flip"); setTimeout(() => back.classList.add("hidden"), 900); }
+    let act = "", note = "";
+    if (mode === "shop") {
+      const bi = G.buyRareInfo();
+      note = "If you don’t buy it, it goes back into the rare deck when you leave. You have " + S.hero.gold + " gold." + (bi.replaces ? " It replaces your " + D.SLOT_LABEL[it.slot].toLowerCase() + "." : "");
+      if (bi.ok && bi.replaces) act = '<button id="btn-rare-buy" class="big primary">Buy — sell the old one (+1)</button><button id="btn-rare-buy-d" class="big">Buy — discard the old one</button>';
+      else act = '<button id="btn-rare-buy" class="big primary"' + (bi.ok ? "" : " disabled") + ">" + (bi.ok ? "Buy for " + R.rarePrice + " gold" : bi.reason) + "</button>";
+    }
+    $("r-note").textContent = note;
+    $("r-act").innerHTML = act + '<button id="btn-rare-close" class="big ghost">' + (mode === "shop" ? "Not now" : "Close") + "</button>";
+    const buy = how => { const r = G.buyRare(how); if (!r.ok) { toast(r.reason); return; } overlay("modal-rare", false); render(); if (!$("modal-shop").classList.contains("hidden")) renderShop(); toast(G.state.log[0].msg); };
+    const b1 = $("btn-rare-buy"); if (b1) b1.onclick = () => buy("sell");
+    const b2 = $("btn-rare-buy-d"); if (b2) b2.onclick = () => buy("discard");
+    $("btn-rare-close").onclick = () => overlay("modal-rare", false);
+    overlay("modal-rare", true);
+  }
+  function miniRare(id) { const it = D.RARE[id]; return '<div class="mini-rcard"><img class="r-art" alt="" src="' + it.art + '"><img class="r-frame" alt="" src="assets/cards/frame-rare.webp"><div class="r-title">' + it.name + "</div></div>"; }
+  function shopM8() {
+    let box = $("shop-m8");
+    if (!box) { box = document.createElement("div"); box.id = "shop-m8"; box.className = "shop-m8"; $("shop-msg").parentNode.insertBefore(box, $("shop-msg")); }
+    const S = G.state, o = G.rareOfferHere(), t = S.tiles[S.hero.pos], town = t.owner === G.ME() && (t.s === "home" || t.s === "town");
+    let html = "";
+    if (o) html += '<div class="rare-offer">' + miniRare(o.id) + '<div><b>A rare item is for sale this visit</b><br>' + D.RARE[o.id].name + " · " + R.rarePrice + ' gold<br><button id="btn-rare-view" class="primary">Look at it</button></div></div>';
+    if (G.isMP() && town) html += '<div class="diplo-btn"><button id="btn-diplo" class="big">Trade &amp; alliances</button><span class="muted small">Free in a town. The other player needs a hero in one of their own towns.</span></div>';
+    box.innerHTML = html; box.classList.toggle("hidden", !html);
+    const rv = $("btn-rare-view"); if (rv) rv.onclick = () => openRare(o.id, "shop");
+    const dp = $("btn-diplo"); if (dp) dp.onclick = () => openTrade();
+  }
+
+  // ----- trade and alliances -----
+  let trade = null; // { i, give: {}, get: {}, asking }
+  const TRADE_KEYS = ["gold", "lumber", "stone", "ore", "gems", "herbs", "food", "water"];
+  const trLabel = k => k === "gold" ? "Gold" : D.RES_LABEL[k];
+  function openTrade() { trade = null; renderTrade(""); overlay("modal-trade", true); }
+  function renderTrade(msg) {
+    const S = G.state, me = S.cur;
+    let html = '<div class="tr-players">' + G.playersView().filter(p => !p.cur).map(p => {
+      const d = G.diploInfo(p.i);
+      return '<div class="tr-p" style="--c:' + D.COLORS[p.color].hex + '"><span class="dot"></span><b>' + p.label + "</b> " + escapeHtml(p.name) + (p.eliminated ? " · out" : p.ally ? " · <b>ally</b>" + (p.breaking ? " (ending)" : "") : "") +
+        '<div class="tr-acts">' + (d.ok ? '<button id="btn-tr-with-' + p.i + '" data-i="' + p.i + '" class="sm primary">Trade</button>' + (d.allied ? "" : '<button id="btn-ally-' + p.i + '" data-i="' + p.i + '" class="sm">Declare alliance</button>') : '<span class="muted small">' + d.reason + "</span>") +
+        (p.ally && !p.breaking ? '<button id="btn-break-' + p.i + '" data-i="' + p.i + '" class="sm danger">Break alliance</button>' : "") + "</div></div>";
+    }).join("") + "</div>";
+    if (trade) {
+      const them = S.players[trade.i], th = them.st.hero, mh = S.hero;
+      const row = (side, k) => { const have = side === "give" ? (k === "gold" ? mh.gold : mh.stock[k] || 0) : (k === "gold" ? th.gold : th.stock[k] || 0), n = trade[side][k] || 0;
+        return '<div class="tr-row"><span>' + trLabel(k) + ' <small class="muted">(' + have + ')</small></span><button class="sm" data-side="' + side + '" data-k="' + k + '" data-d="-1">−</button><b id="tr-' + side + "-" + k + '">' + n + '</b><button class="sm" id="tr-' + side + "-" + k + '-plus" data-side="' + side + '" data-k="' + k + '" data-d="1"' + (n >= have ? " disabled" : "") + ">+</button></div>"; };
+      html += '<div class="tr-form"><div><h3>You give</h3>' + TRADE_KEYS.map(k => row("give", k)).join("") + '</div><div><h3>' + G.playerLabel(trade.i) + " gives</h3>" + TRADE_KEYS.map(k => row("get", k)).join("") + "</div></div>";
+      html += trade.asking ? '<div class="tr-ask"><b>' + G.playerLabel(trade.i) + ", do you agree to this trade?</b> <button id=\"btn-tr-agree\" class=\"big primary\">" + G.playerLabel(trade.i) + ' agrees</button><button id="btn-tr-decline" class="big ghost">Decline</button></div>'
+        : '<div class="row"><button id="btn-tr-propose" class="big primary">Propose to ' + G.playerLabel(trade.i) + "</button></div>";
+    }
+    $("tr-body").innerHTML = html; $("tr-msg").textContent = msg || "";
+    $("tr-body").querySelectorAll("[id^=btn-tr-with-]").forEach(b => b.onclick = () => { trade = { i: +b.dataset.i, give: {}, get: {}, asking: false }; renderTrade(""); });
+    $("tr-body").querySelectorAll("[id^=btn-ally-]").forEach(b => b.onclick = () => { const r = G.ally(+b.dataset.i); renderTrade(r.ok ? G.state.log[0].msg : r.reason); render(); });
+    $("tr-body").querySelectorAll("[id^=btn-break-]").forEach(b => b.onclick = () => { const r = G.breakAlliance(+b.dataset.i); renderTrade(r.ok ? G.state.log[0].msg : r.reason); render(); });
+    $("tr-body").querySelectorAll("[data-side]").forEach(b => b.onclick = () => { const s = b.dataset.side, k = b.dataset.k; trade[s][k] = Math.max(0, (trade[s][k] || 0) + +b.dataset.d); trade.asking = false; renderTrade(""); });
+    const pp = $("btn-tr-propose"); if (pp) pp.onclick = () => { trade.asking = true; renderTrade(""); };
+    const ag = $("btn-tr-agree"); if (ag) ag.onclick = () => { const r = G.trade(trade.i, trade.give, trade.get); if (r.ok) trade = null; renderTrade(r.ok ? G.state.log[0].msg : r.reason); render(); if (!$("modal-shop").classList.contains("hidden")) renderShop(); };
+    const dc = $("btn-tr-decline"); if (dc) dc.onclick = () => { trade.asking = false; renderTrade("Declined."); };
+  }
+  $("btn-trade-close").onclick = () => { overlay("modal-trade", false); if (!$("modal-shop").classList.contains("hidden")) renderShop(); render(); };
+
+  // ----- a fight against a rival (or an unowned city) -----
+  function renderPvp(v, animate) {
+    const S = G.state, t = S.tiles[v.tile], T = D.TERRAIN[t.t], d = v.def, city = v.kind === "city";
+    $("bt-art").src = T.img;
+    $("bt-title").textContent = (city ? "City fight — " : "Attack — ") + (v.owner ? G.labelOf(v.owner) + "’s " : "the unowned ") + (t.s === "home" || t.s === "town" ? "town on the " : "") + T.name;
+    $("bt-sub").textContent = city ? "Challenge " + R.cityTarget + " each round. Each hit costs the defenders 1; each miss costs you " + R.cityLoss + ". Take it when nobody is left to defend it."
+      : v.mode === "empty" ? "An empty tile: one roll against " + v.target + " (7 + defense " + (v.target - R.pvpEmptyTarget) + "). Win and it is yours; a miss costs you 1."
+      : "Both sides roll; the higher total wins the round (ties: the defender" + (G.heroDef(S.hero).cls === "Warrior" ? ", but you are a Warrior — ties are yours" : "") + "). The loser of a round loses 1.";
+    $("bt-troops").innerHTML = d.any ? '<div class="defbox" style="border-color:' + ((ownerCol(v.owner) || {}).hex || NOBODY) + '">Defending: ' + escapeHtml(defTxt(d)) + (d.hero && v.defArmor ? " · their armor blocks " + v.defArmor + " more" : "") + "</div>" : '<div class="defbox">No defenders</div>';
+    const last = v.rolls[v.rolls.length - 1];
+    $("bt-die1").textContent = last ? last.dice[0] : "?"; $("bt-die2").textContent = last ? last.dice[1] : "?";
+    if (animate) ["bt-die1", "bt-die2"].forEach(id => { const e = $(id); e.classList.remove("rolling"); void e.offsetWidth; e.classList.add("rolling"); });
+    $("bt-math").textContent = last ? last.dice[0] + " + " + last.dice[1] + " + Might " + last.might + (last.soldiers ? " + soldiers " + last.soldiers : "") + (last.bonus ? " + 1" : "") + (last.penalty ? " − 1 tired" : "") + (last.boat ? " − 1 boat" : "") + " = " + last.total + " vs " + (last.ddice ? "defender " + last.ddice.join(" + ") + " + " + last.dmod + " = " : "") + last.target + (last.tie ? " (a tie)" : "") : "Ready to roll";
+    $("bt-rounds").innerHTML = v.rolls.map(r => '<li class="' + (r.hit ? "ok" : "bad") + '">Round ' + r.round + ": " + r.total + " vs " + r.target + (r.hit ? " — you win the round" + (r.dlosses.length ? ": " + r.dlosses.join(", ") : "") : " — you lose the round: " + r.losses.join(", ")) + "</li>").join("");
+    const h = S.hero, p = v.modParts;
+    $("bt-party").innerHTML = ico("gauge-health") + "Health <b>" + h.health + "/" + h.healthMax + "</b> · Soldiers <b>" + h.soldiers + "</b>" + (h.gear.armor ? " · Armor blocks left <b>" + v.armorLeft + "</b>" : "") + " · each lost round costs " + v.loss + " (soldiers first)";
+    const done = v.done;
+    $("bt-odds").innerHTML = done || v.defChoice ? "" : "Next roll: 2d6 + Might " + p.might + (p.soldiers ? " + soldiers " + p.soldiers : "") + (p.bonus ? " + 1 blessing" : "") + (p.penalty ? " − 1 tired" : "") + (p.boat ? " − 1 by boat" : "") + (v.opposed ? " vs " + (d.dice === 2 ? "2d6" : "1d6") + " + " + d.mod : " · need " + v.need + "+ on the dice") + " · <b>" + Math.round(v.pct * 100) + "%</b>";
+    const ban = $("bt-banner");
+    if (done) {
+      ban.className = "banner " + (done.end === "won" ? "win" : "lose");
+      ban.textContent = done.end === "won" ? "The tile is yours!" : done.end === "retreated" ? "You broke off the attack." : S.over || S.players[S.cur].eliminated ? "You have fallen." : "Beaten back.";
+      $("bt-gains").innerHTML = done.gains.map(g => '<li class="ok">' + escapeHtml(g) + "</li>").concat(done.losses.map(g => '<li class="bad">' + escapeHtml(g) + "</li>")).join("");
+    } else { ban.className = "banner hidden"; $("bt-gains").innerHTML = ""; }
+    $("btn-battle-roll").classList.toggle("hidden", !!done || v.defChoice); $("btn-battle-roll").disabled = !v.canRoll;
+    $("btn-battle-roll").textContent = v.round === 0 ? (v.mode === "empty" ? "Roll" : "Roll round 1") : "Press on — roll round " + (v.round + 1);
+    $("btn-battle-retreat").classList.toggle("hidden", !!done || !v.canRetreat);
+    $("btn-battle-close").classList.toggle("hidden", !done);
+    const dcx = $("bt-defchoice"); dcx.classList.toggle("hidden", !v.defChoice);
+    if (v.defChoice) {
+      const opts = G.defRetreatTiles();
+      $("bt-def-text").innerHTML = "<b>" + G.playerLabel(d.di) + "</b>: " + escapeHtml(d.name) + " lost the round. Hold the tile, or retreat" + (opts.length ? " to a tile of yours next door" : " (nowhere to go)") + "?";
+      $("btn-def-retreat").disabled = !opts.length;
+    }
+  }
+  $("btn-def-hold").onclick = () => { const r = G.defenderChoice("hold"); if (!r.ok) toast(r.reason); render(); renderBattle(false); };
+  $("btn-def-retreat").onclick = () => { const r = G.defenderChoice("retreat"); if (!r.ok) toast(r.reason); render(); renderBattle(false); };
 
   title();
 })();

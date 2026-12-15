@@ -16,7 +16,7 @@
     <div class="title-wrap">
       <img class="title-fortress" src="assets/tiles/fortress.webp" alt="">
       <h1>Hex Conquest</h1>
-      <p class="subtitle">Milestone 4 · The mission deck and combat</p>
+      <p class="subtitle">Milestone 5 · Soldiers and buildings</p>
       <div class="menu">
         <button id="btn-continue" class="big hidden">Continue</button>
         <button id="btn-new" class="big primary">New Game</button>
@@ -101,6 +101,27 @@
     </div>
   </div>
 
+  <!-- Milestone 5: build on your tile -->
+  <div id="modal-build" class="overlay hidden">
+    <div class="panel build">
+      <h2>Build</h2>
+      <p id="build-sub" class="xp-sub"></p>
+      <div id="build-opts" class="build-opts"></div>
+      <div class="row"><button id="btn-build-close" class="big">Close</button></div>
+    </div>
+  </div>
+
+  <!-- Milestone 5: garrison fight (soldiers without the hero) -->
+  <div id="modal-garrison" class="overlay hidden">
+    <div class="panel garrison">
+      <h2 id="gar-title">Garrison fight</h2>
+      <div class="dice-row"><div class="die" id="gar-die"></div><div id="gar-math" class="math"></div></div>
+      <div id="gar-banner" class="banner"></div>
+      <p id="gar-note"></p>
+      <div class="row"><button id="btn-garrison-ok" class="big primary">Continue</button></div>
+    </div>
+  </div>
+
   <!-- XP: raise a stat or unlock Pathfinder -->
   <div id="modal-xp" class="overlay hidden">
     <div class="panel xp">
@@ -148,7 +169,7 @@
   <!-- Help -->
   <div id="modal-help" class="overlay hidden">
     <div class="panel help">
-      <h2>How to Play (Milestone 4)</h2>
+      <h2>How to Play (Milestone 5)</h2>
       <ul>
         <li>Tap a glowing tile next to your hero to move there. The badge shows the AP it costs.</li>
         <li>Unowned land costs <b>1 AP</b>. Forest, Hills, Mountain and Swamp cost <b>+1 AP</b> and add 1 Fatigue.</li>
@@ -157,6 +178,8 @@
         <li>Lakes and rivers need a boat. The six gold tiles around the fortress belong to the king.</li>
         <li>Entering unowned land draws a card from the 36-card mission deck. Attempting it costs <b>2 AP</b>. Checks are 2d6 + a stat (combat: + Might + 1 per soldier) against the card's number: 7 Easy, 10 Moderate, 14 Hard.</li>
         <li>Easy fights are one roll. Moderate and Hard fights go in <b>rounds</b>: each miss costs soldiers first (1, or 2 on Hard), then Health. Between rounds, press on or retreat.</li>
+        <li><b>Soldiers</b>: leave soldiers on a tile you own and they become a <b>unit</b> with 2 AP a turn (from next turn). Units entering unclaimed land fight a garrison: 1d6 + soldiers vs 7. Won tiles get an <b>unexplored</b> marker; your hero's first visit plays its mission for the reward only. Soldiers alone can't take Ruins or cities.</li>
+        <li><b>Build</b> (1 AP + resources, on your hero's tile): House, Boat, Bridge, Watchtower, Mine, Lumber camp, Fortress.</li>
         <li><b>XP</b>: Easy 1, Moderate 2, Hard 3. Spend 3 XP to raise a stat by 1 or unlock Pathfinder (no extra AP on rough terrain).</li>
         <li>At 4+ Fatigue you take −1 on rolls. At full Fatigue you can’t move or fight.</li>
         <li><b>End Turn</b>: the king’s ring attacks your tiles next to it, then upkeep runs: every tile you own produces 1 resource, your home town pays 1 gold, and Food drops by 1. At 0 Food or 0 Water you lose 1 Health each upkeep.</li>

@@ -1,4 +1,4 @@
-/* Hex Conquest — Milestone 1–4 rules engine. Whole numbers only. */
+/* Hex Conquest — Milestone 1–5 rules engine. Whole numbers only. */
 window.HCGame = (function () {
   const D = window.HCData, R = D.RULES;
   const SAVE_KEY = "hexconquest.save.v1"; // same key as M1; the save itself carries v:2 and M1 saves are migrated on load
@@ -17,14 +17,14 @@ window.HCGame = (function () {
     const tiles = {};
     Object.keys(board).forEach(k => {
       const b = board[k];
-      tiles[k] = { q: b.q, r: b.r, ring: b.ring, t: b.t, owner: b.ring === 1 ? "king" : null, home: k === D.HOME, s: null, mission: null, triedTurn: null, soldiers: 0, troops: b.ring === 1 ? R.ringTroops : 0, hired: { turn: 0, n: 0 } };
+      tiles[k] = { q: b.q, r: b.r, ring: b.ring, t: b.t, owner: b.ring === 1 ? "king" : null, home: k === D.HOME, s: null, mission: null, triedTurn: null, soldiers: 0, troops: b.ring === 1 ? R.ringTroops : 0, hired: { turn: 0, n: 0 }, p: null, unexplored: false, reward: false, uap: 0, ucr: 0 };
     });
     tiles[D.HOME].owner = "player"; tiles[D.HOME].s = "home";
     Object.keys(D.STRUCTURES).forEach(k => { if (tiles[k]) { tiles[k].s = D.STRUCTURES[k]; tiles[k].owner = "player"; tiles[k].mission = null; } });
     const st = H.stats, end = st.endurance;
     const max = R.gaugeBase + end;
     S = {
-      v: 4, color: D.COLORS[colorKey] ? colorKey : "red", turn: 1, over: null, deathCause: null, ownedCredit: 0, choices: [], enc: null, deck: newDeck(), recruits: [], lastRoll: null, turnReport: null, pendingUpkeep: [], pref: {},
+      v: 5, color: D.COLORS[colorKey] ? colorKey : "red", turn: 1, over: null, deathCause: null, ownedCredit: 0, choices: [], enc: null, deck: newDeck(), recruits: [], lastRoll: null, turnReport: null, pendingUpkeep: [], pref: {},
       hero: {
         id: H.id, pos: D.HOME, stats: Object.assign({}, st), weaponMight: H.weaponMight || 0,
         gear: { weapon: H.weaponMight ? { n: H.weaponMight } : null, armor: null, trinket: null },
@@ -44,7 +44,7 @@ window.HCGame = (function () {
   function log(msg) { S.log.unshift({ turn: S.turn, msg }); if (S.log.length > 40) S.log.length = 40; }
   function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) { /* storage full or blocked */ } }
   function migrate(s) {
-    if (!s || ![1, 2, 3, 4].includes(s.v) || !s.tiles || !s.hero) return null;
+    if (!s || ![1, 2, 3, 4, 5].includes(s.v) || !s.tiles || !s.hero) return null;
     if (s.v === 1) { // Milestone 1 save -> Milestone 2
       Object.keys(s.tiles).forEach(k => { const t = s.tiles[k]; t.soldiers = t.soldiers || 0; t.troops = t.ring === 1 && t.owner === "king" ? R.ringTroops : 0; });
       s.deathCause = s.over ? "Fell in a fight." : null; s.turnReport = null; s.pendingUpkeep = []; s.pref = {}; s.v = 2;
@@ -67,6 +67,10 @@ window.HCGame = (function () {
       s.hero.perks = {}; s.hero.blessing = 0; s.hero.from = null;
       s.v = 4;
     }
+    if (s.v === 4) { // Milestone 4 save -> Milestone 5: production buildings, unexplored tiles, detached soldier units
+      Object.values(s.tiles).forEach(t => { t.p = t.p || null; t.unexplored = false; t.reward = false; t.uap = t.soldiers > 0 ? R.unitAP : 0; t.ucr = 0; });
+      s.v = 5;
+    }
     return s;
   }
   function load() { try { const raw = localStorage.getItem(SAVE_KEY); if (!raw) return null; const s = migrate(JSON.parse(raw)); if (!s) return null; S = s; return S; } catch (e) { return null; } }
@@ -76,7 +80,8 @@ window.HCGame = (function () {
   const hero = () => S.hero;
   function trinketBonus(kind) { const t = S.hero.gear && S.hero.gear.trinket; return t && t.kind === kind ? t.n : 0; }
   function armorBlocks() { const a = S.hero.gear && S.hero.gear.armor; return a ? a.n : 0; }
-  function leadershipCap() { return 3 + S.hero.stats.leadership + trinketBonus("leadership"); }
+  function houses() { return Object.values(S.tiles).filter(t => t.owner === "player" && t.s === "house").length; }
+  function leadershipCap() { return 3 + S.hero.stats.leadership + trinketBonus("leadership") + houses() * R.houseLeadership; } // each House you hold: +1
   function witsTotal() { return S.hero.stats.wits + trinketBonus("wits"); }
   function playerColor() { return D.COLORS[S.color] || D.COLORS.red; }
   function fatiguePenalty() { return S.hero.fatigue >= R.fatiguePenaltyAt ? 1 : 0; }
@@ -93,7 +98,7 @@ window.HCGame = (function () {
     if (!isAdjacent(h.pos, k)) return { ok: false, reason: "Not next to you" };
     if (t.t === "fortress") return { ok: false, reason: "The King’s Fortress (Milestone 6)" };
     if (t.owner === "king") return { ok: false, reason: "King’s troops hold it (Milestone 6)" };
-    if (T.water) return { ok: false, reason: "Needs a boat to cross" };
+    if (T.water) { const w = waterPass(k, true); if (!w.ok) return w; }
     if (exhausted()) return { ok: false, reason: "Too tired to move" };
     const owned = t.owner === "player";
     if (!owned && h.water <= 0) return { ok: false, reason: "No Water: can’t enter unowned land" };
@@ -126,7 +131,13 @@ window.HCGame = (function () {
     }
     log("Moved to " + T.name + ": " + notes.join("; ") + ".");
     let mission = null;
-    if (t.owner !== "player") {
+    if (t.unexplored) { // claimed by soldiers alone: the hero's first visit draws its mission, for the reward only
+      t.unexplored = false;
+      if (!t.mission) t.mission = drawMission();
+      t.reward = true;
+      log("First visit to this unexplored tile: drew " + D.MISSIONS[t.mission].title + " (for the reward only — the tile is already yours).");
+    }
+    if (t.owner !== "player" || t.reward) {
       if (!t.mission) { t.mission = drawMission(); log("Drew a mission: " + D.MISSIONS[t.mission].title + "."); }
       mission = t.mission;
     }
@@ -151,7 +162,7 @@ window.HCGame = (function () {
     if (S.over) return { ok: false, reason: "Game over" };
     if (reportOpen()) return { ok: false, reason: "Finish the turn report first" };
     if (S.enc) return { ok: false, reason: "Mission in progress" };
-    if (!t.mission || t.owner === "player") return { ok: false, reason: "No mission here" };
+    if (!t.mission || (t.owner === "player" && !t.reward)) return { ok: false, reason: "No mission here" };
     if (t.triedTurn === S.turn) return { ok: false, reason: "Already tried this turn — try again next turn" };
     if (exhausted()) return { ok: false, reason: "Too tired — rest at a town or camp first" };
     if (h.ap < R.missionAP) return { ok: false, reason: "Needs " + R.missionAP + " AP" };
@@ -331,13 +342,15 @@ window.HCGame = (function () {
     if (e.fight) { e.fight.startLosses.forEach(x => res.losses.push(x)); e.fight.rolls.forEach(r => r.losses.forEach(x => res.losses.push("Round " + r.round + ": " + x))); res.losses.unshift("+1 Fatigue (fight)"); }
     if (!S.over && out.cost) applyCost(out.cost, res.losses, e.fight);
     if (out.end === "win" && !S.over) {
-      t.owner = "player"; h.xp += M.xp; res.gains.push("+" + M.xp + " XP");
+      const wasReward = t.owner === "player" && t.reward;
+      t.owner = "player"; t.reward = false; h.xp += M.xp; res.gains.push("+" + M.xp + " XP");
       const rs = T.resource;
       if (rs.length === 1) res.gains.push(gainResource(rs[0]));
       else if (rs.length === 2) S.choices.push({ title: "Choose this tile’s resource", terrain: true, opts: rs.map(r => ({ key: r, label: D.RES_LABEL[r], give: [{ res: r }] })) });
       applyGive(out.give || [], res.gains);
-      log(M.title + ": success! Claimed the " + T.name + ".");
-    } else if (out.end === "fail") log(M.title + ": failed. The tile stays unclaimed.");
+      log(M.title + ": success! " + (wasReward ? "Reward collected on your " + T.name + "." : "Claimed the " + T.name + "."));
+      res.rewardOnly = wasReward;
+    } else if (out.end === "fail") log(M.title + ": failed. " + (t.owner === "player" ? "The tile stays yours (reward-only mission)." : "The tile stays unclaimed."));
     else if (out.end === "leave") log(M.title + ": walked away. The mission stays on this tile.");
     checkDeath();
     e.done = res; e.fight = e.fight ? Object.assign({}, e.fight) : null;
@@ -357,7 +370,7 @@ window.HCGame = (function () {
   function joinSoldiers(n, out) {
     const h = S.hero, room = Math.max(0, leadershipCap() - h.soldiers), j = Math.min(n, room), st = n - j;
     h.soldiers += j;
-    if (st > 0) { const t = S.tiles[S.enc ? S.enc.tile : h.pos]; t.soldiers += st; }
+    if (st > 0) { const t = S.tiles[S.enc ? S.enc.tile : h.pos]; addStationed(t, st); }
     out.push("+" + n + " soldier" + (n > 1 ? "s" : "") + (st ? " (" + j + " join you, " + st + " stationed here — Leadership cap)" : " join you"));
   }
   function gainGear(g, out) {
@@ -441,15 +454,19 @@ window.HCGame = (function () {
   const cap = (a, max) => Math.min(a, max);
   function plural(n, w) { return n + " " + w + (n === 1 ? "" : "s"); }
   function ringTiles() { return Object.keys(S.tiles).sort().filter(k => S.tiles[k].ring === 1 && S.tiles[k].owner === "king"); }
-  function structureBonus(t) { return t.s ? R.structureDefense : 0; } // +2 for any structure (Milestone 3); Watchtower and Fortress add more in Milestone 5
+  function structureBonus(t) { return t.s || t.p ? R.structureDefense : 0; } // +2 for a tile with any structure (once, even with two)
+  // Watchtower: +2 to its tile and the tiles next to it (one watchtower bonus at most); player Fortress: +4 on its own tile.
+  function towerBonus(k) { const near = [k].concat(neighbors(k)); return near.some(n => S.tiles[n].owner === "player" && S.tiles[n].s === "watchtower") ? R.build.watchtower.def : 0; }
+  function fortBonus(t) { return t.s === "fortress" ? R.build.fortress.def : 0; }
   function terrainDefense(t) { return D.TERRAIN[t.t].defBonus || 0; }
   function isOccupied(k) { const t = S.tiles[k]; return t.soldiers > 0 || S.hero.pos === k; }
   function kingAttackers(k) { return neighbors(k).filter(n => S.tiles[n].ring === 1 && S.tiles[n].owner === "king"); }
 
   // What the king's ring will do to tile k at the end of the turn
   function defenseInfo(k) {
-    const t = S.tiles[k], bonus = terrainDefense(t) + structureBonus(t), occupied = isOccupied(k);
-    return { occupied, bonus, attackers: kingAttackers(k).length, fixed: R.emptyDefense + bonus };
+    const t = S.tiles[k], parts = { terrain: terrainDefense(t), structure: structureBonus(t), tower: towerBonus(k), fortress: fortBonus(t) };
+    const bonus = parts.terrain + parts.structure + parts.tower + parts.fortress, occupied = isOccupied(k);
+    return { occupied, bonus, parts, attackers: kingAttackers(k).length, fixed: R.emptyDefense + bonus };
   }
 
   function kingAttack() {
@@ -470,7 +487,7 @@ window.HCGame = (function () {
         a.defense = defTotal;
         a.kingWins = kingTotal > defTotal;               // ties go to the defender
         if (!a.kingWins) { a.result = "held"; log("King’s " + a.from + " attacked your " + T.name + ": " + kingTotal + " vs " + defTotal + " — held."); }
-        else if (!di.occupied) { t.owner = null; a.result = "lost"; log("King’s " + a.from + " took your undefended " + T.name + " (" + kingTotal + " vs " + defTotal + ")."); }
+        else if (!di.occupied) { t.owner = null; t.unexplored = false; a.result = "lost"; log("King’s " + a.from + " took your undefended " + T.name + " (" + kingTotal + " vs " + defTotal + ")."); }
         else if (t.soldiers > 0) { t.soldiers -= 1; a.result = "soldier"; log("King’s " + a.from + " beat your guard on the " + T.name + ": −1 soldier (" + kingTotal + " vs " + defTotal + ")."); }
         else if (h.pos === k && armorBlocks() > 0) { a.result = "armor"; log("King’s " + a.from + " beat you on the " + T.name + ", but your armor blocked the loss (" + kingTotal + " vs " + defTotal + ")."); }
         else if (h.pos === k && h.soldiers > 0) { h.soldiers -= 1; a.result = "soldier"; log("King’s " + a.from + " beat you on the " + T.name + ": −1 soldier (" + kingTotal + " vs " + defTotal + ")."); }
@@ -498,8 +515,11 @@ window.HCGame = (function () {
       if (res.length === 0) return;
       if (res[0] === "soldier") {
         if (h.soldiers < leadershipCap()) { h.soldiers += 1; up.production.push(T.name + ": +1 soldier (joins you)"); }
-        else { t.soldiers += 1; up.production.push(T.name + ": +1 soldier (stationed there — you are at your Leadership cap)"); }
-      } else if (res.length === 1) { up.production.push(T.name + ": " + gainResource(res[0]).replace(" (stockpile, from the tile)", "")); }
+        else { addStationed(t, 1); up.production.push(T.name + ": +1 soldier (stationed there — you are at your Leadership cap)"); }
+      } else if (res.length === 1) {
+        gainResource(res[0]); let n = 1; if (t.p && prodFits(t.p, t.t)) { gainResource(res[0]); n = 2; }
+        up.production.push(T.name + ": +" + n + " " + D.RES_LABEL[res[0]] + (n === 2 ? " (" + D.BUILD[t.p].name.toLowerCase() + " +1)" : ""));
+      }
       else { const pick = S.pref[k] && res.includes(S.pref[k]) ? S.pref[k] : res[0]; S.pendingUpkeep.push({ tile: k, name: T.name, options: res.slice(), pick }); }
     });
     if (S.tiles[D.HOME].owner === "player") { h.gold += R.homeGold; up.gold = R.homeGold; }
@@ -522,6 +542,7 @@ window.HCGame = (function () {
       S.turn += 1; S.hero.ap = S.hero.apMax; S.ownedCredit = 0; S.lastRoll = null;
       log("Turn " + S.turn + " begins.");
       report.upkeep = upkeep();
+      Object.values(S.tiles).forEach(t => { t.uap = t.soldiers > 0 ? R.unitAP : 0; t.ucr = 0; }); // every detached unit: 2 AP this turn
     }
     S.turnReport = report;
     save();
@@ -533,7 +554,11 @@ window.HCGame = (function () {
   function beginTurn() {
     if (!reportOpen()) return;
     if (!S.over) {
-      S.pendingUpkeep.forEach(p => { S.pref[p.tile] = p.pick; const g2 = gainResource(p.pick).replace(" (stockpile, from the tile)", ""); S.turnReport.upkeep.production.push(p.name + ": " + g2); });
+      S.pendingUpkeep.forEach(p => {
+        S.pref[p.tile] = p.pick; const t = S.tiles[p.tile]; gainResource(p.pick); let n = 1;
+        if (t.p && prodFits(t.p, t.t)) { gainResource(p.pick); n = 2; }
+        S.turnReport.upkeep.production.push(p.name + ": +" + n + " " + D.RES_LABEL[p.pick] + (n === 2 ? " (" + D.BUILD[t.p].name.toLowerCase() + " +1)" : ""));
+      });
     }
     S.pendingUpkeep = [];
     S.turnReport.open = false;
@@ -541,7 +566,8 @@ window.HCGame = (function () {
   }
 
   // Rest: 1 AP at your home town, a town or a campsite. Free rest: Water and Food to full, −2 Fatigue.
-  const STRUCT_NAME = { home: "home town", town: "town", camp: "campsite" };
+  const STRUCT_NAME = { home: "home town", town: "town", camp: "campsite", fortress: "fortress" };
+  const REST_AT = ["home", "town", "camp", "fortress"];
   function here() { return S.tiles[S.hero.pos]; }
   function structHere() { const t = here(); return t.owner === "player" && t.s ? t.s : null; }
   function restInfo() {
@@ -549,7 +575,7 @@ window.HCGame = (function () {
     if (S.over) return { ok: false, reason: "Game over" };
     if (reportOpen()) return { ok: false, reason: "Finish the turn report first" };
     if (busy()) return { ok: false, reason: "Finish the mission first" };
-    if (!s) return { ok: false, reason: "You can only rest at your home town, a town or a campsite" };
+    if (!s || !REST_AT.includes(s)) return { ok: false, reason: "You can only rest at your home town, a town, a campsite or your fortress" };
     if (h.ap < R.restAP) return { ok: false, reason: "Resting needs " + R.restAP + " AP" };
     return { ok: true, kind: s };
   }
@@ -558,6 +584,7 @@ window.HCGame = (function () {
     const h = S.hero, before = { water: h.water, food: h.food, fatigue: h.fatigue };
     h.ap -= R.restAP; S.ownedCredit = 0;
     h.water = h.waterMax; h.food = h.foodMax; h.fatigue = Math.max(0, h.fatigue - R.restFatigue);
+    if (i.kind === "fortress" && h.health < h.healthMax) { log("Your fortress fully heals you: Health " + h.health + "→" + h.healthMax + "."); h.health = h.healthMax; }
     log("Rested at the " + STRUCT_NAME[i.kind] + ": Water " + before.water + "→" + h.water + ", Food " + before.food + "→" + h.food + ", Fatigue " + before.fatigue + "→" + h.fatigue + ".");
     save();
     return { ok: true, before };
@@ -568,7 +595,7 @@ window.HCGame = (function () {
   function shopKind() {
     if (S.over || reportOpen() || busy()) return null;
     const s = structHere();
-    return s === "camp" ? "camp" : s ? "town" : null;
+    return s === "camp" ? "camp" : s === "home" || s === "town" ? "town" : s === "fortress" ? "fort" : null;
   }
   const NO = reason => ({ ok: false, reason });
   function gearPrice(slot, item) { const H = D.HEROES[S.hero.id]; return Math.max(0, item.price - ((H.discount && H.discount[slot]) || 0)); }
@@ -609,8 +636,9 @@ window.HCGame = (function () {
 
   function hireInfo() {
     const h = S.hero, P = R.shop;
-    if (shopKind() !== "town") return NO("Soldiers are hired in towns only");
-    if (hiredHere() >= P.hirePerTownPerTurn) return NO("This town has hired out " + P.hirePerTownPerTurn + " soldiers this turn");
+    const sk = shopKind(), lim = sk === "fort" ? R.build.fortress.hire : P.hirePerTownPerTurn;
+    if (sk !== "town" && sk !== "fort") return NO("Soldiers are hired in towns and at your fortress");
+    if (hiredHere() >= lim) return NO((sk === "fort" ? "Your fortress" : "This town") + " has hired out " + lim + " soldiers this turn");
     if (h.soldiers >= leadershipCap()) return NO("Your party is at its Leadership cap (" + leadershipCap() + ")");
     const e = afford(P.soldier); if (e) return NO(e);
     return { ok: true };
@@ -620,7 +648,7 @@ window.HCGame = (function () {
     const h = S.hero, t = here();
     h.gold -= R.shop.soldier; h.soldiers += 1;
     t.hired = { turn: S.turn, n: hiredHere() + 1 };
-    log("Hired a soldier (−" + R.shop.soldier + " gold). " + t.hired.n + " of " + R.shop.hirePerTownPerTurn + " hired here this turn.");
+    log("Hired a soldier (−" + R.shop.soldier + " gold). " + t.hired.n + " of " + (t.s === "fortress" ? R.build.fortress.hire : R.shop.hirePerTownPerTurn) + " hired here this turn.");
     save(); return { ok: true };
   }
 
@@ -686,11 +714,141 @@ window.HCGame = (function () {
     save(); return true;
   }
 
+
+  // ---------- Milestone 5: detached soldier units, garrison fights, buildings ----------
+  // Soldiers stationed on a tile form that tile's detached unit. t.uap = the unit's AP left this turn (2 a turn), t.ucr = its free owned-tile move.
+  function addStationed(t, n) { if (!(t.soldiers > 0)) { t.uap = 0; t.ucr = 0; } t.soldiers += n; }
+  function hasBoat() { return Object.values(S.tiles).some(t => t.owner === "player" && t.s === "boat"); }
+  function hasBridge(t) { return t.s === "bridge" && t.owner === "player"; }
+  // Can the hero's party enter water tile k? A bridge you hold: anyone. Otherwise a boat, which carries only the hero (no soldiers).
+  function waterPass(k, hero) {
+    const t = S.tiles[k];
+    if (hasBridge(t)) return { ok: true, bridge: true };
+    if (!hero) return { ok: false, reason: "Soldiers cross water only on a bridge you hold" };
+    if (!hasBoat()) return { ok: false, reason: "Needs a boat (build one next to the water)" };
+    if (S.hero.soldiers > 0) return { ok: false, reason: "The boat carries only the hero: leave your soldiers on a tile first" };
+    return { ok: true, boat: true };
+  }
+  function cityTile(t) { return t.s === "home" || t.s === "town"; }
+  function unitMoveInfo(from, to, n) {
+    const a = S.tiles[from], t = S.tiles[to];
+    if (S.over) return NO("Game over");
+    if (reportOpen()) return NO("Finish the turn report first");
+    if (busy()) return NO("Finish the mission first");
+    if (!a || a.owner !== "player" || !(a.soldiers > 0)) return NO("No unit of yours there");
+    n = n || a.soldiers; if (n < 1 || n > a.soldiers) return NO("Not that many soldiers");
+    if (!isAdjacent(from, to)) return NO("Not next to the unit");
+    const T = D.TERRAIN[t.t];
+    if (t.t === "fortress") return NO("The King’s Fortress (Milestone 6)");
+    if (t.owner === "king") return NO("King’s troops hold it (Milestone 6)");
+    if (T.water) { const w = waterPass(to, false); if (!w.ok) return w; }
+    const owned = t.owner === "player";
+    if (!owned) {
+      if (t.t === "ruins") return NO("Soldiers alone cannot claim Ruins");
+      if (cityTile(t)) return NO("Soldiers alone cannot take a city");
+      if (S.hero.pos === to) return NO("Your hero is there: his mission comes first");
+    }
+    const base = owned ? (a.ucr > 0 ? 0 : 1) : R.unownedMoveAP;
+    const ap = base + (T.rough ? R.roughExtraAP : 0);
+    if (a.uap < ap) return { ok: false, ap, reason: a.uap === 0 ? "This unit has no AP left this turn" : "Needs " + ap + " AP (unit has " + a.uap + ")" };
+    return { ok: true, ap, base, owned, garrison: !owned, n, target: garrisonTarget(t) };
+  }
+  function garrisonTarget(t) { return R.garrisonTarget + structureBonus(t); } // Easy garrison: 7 (+2 if a structure stands there)
+  function unitMove(from, to, n) {
+    const i = unitMoveInfo(from, to, n); if (!i.ok) return i;
+    const a = S.tiles[from], t = S.tiles[to], T = D.TERRAIN[t.t];
+    n = i.n;
+    const ap = a.uap - i.ap, ucr = i.owned ? (i.base === 1 ? R.ownedMovesPerAP - 1 : 0) : 0;
+    a.soldiers -= n; if (a.soldiers === 0) { a.uap = 0; a.ucr = 0; }
+    const arrive = (tile, apLeft, cr) => { if (tile.soldiers > 0) { tile.uap = Math.min(tile.uap, apLeft); tile.ucr = Math.min(tile.ucr, cr); } else { tile.uap = apLeft; tile.ucr = cr; } tile.soldiers += n; };
+    if (!i.garrison) {
+      arrive(t, ap, ucr);
+      log(plural(n, "soldier") + " moved to the " + T.name + " (" + (i.ap === 0 ? "free owned-tile move" : "−" + i.ap + " unit AP") + ").");
+      save(); return { ok: true, to };
+    }
+    // Garrison fight: 1d6 + soldier count vs 7. Win: claim (unexplored). Lose: −1 soldier, back to where they came from.
+    const die = d6(), total = die + n, win = total >= i.target;
+    const g = { die, n, total, target: i.target, win, tile: T.name, key: to, from };
+    if (win) {
+      t.owner = "player";
+      if (t.mission) { t.reward = true; g.reward = D.MISSIONS[t.mission].title; } else t.unexplored = true;
+      arrive(t, ap, 0);
+      log(plural(n, "soldier") + " beat the " + T.name + " garrison (1d6 " + die + " + " + n + " = " + total + " vs " + i.target + "): tile claimed" + (t.unexplored ? ", unexplored." : ", its drawn mission is now reward-only."));
+    } else {
+      n -= 1; g.lost = 1;
+      if (n > 0) arrive(a, ap, 0);
+      log(plural(i.n, "soldier") + " lost to the " + T.name + " garrison (1d6 " + die + " + " + i.n + " = " + total + " vs " + i.target + "): −1 soldier, back to the " + D.TERRAIN[a.t].name + ".");
+    }
+    S.lastGarrison = g;
+    save(); return Object.assign({ ok: true, to: win ? to : from, garrison: g });
+  }
+  // The hero leaves soldiers on his tile (they become a detached unit; they marched with him, so they move from next turn) or takes them along.
+  function detachInfo(n) {
+    const h = S.hero, t = here();
+    if (S.over || reportOpen() || busy()) return NO("Not now");
+    if (t.owner !== "player") return NO("Leave soldiers only on a tile you own");
+    if (!(h.soldiers >= (n || 1))) return NO("No soldiers with you");
+    return { ok: true };
+  }
+  function detach(n) {
+    n = n || S.hero.soldiers; const i = detachInfo(n); if (!i.ok) return i;
+    const t = here(); S.hero.soldiers -= n;
+    if (t.soldiers > 0) t.uap = 0; else { t.uap = 0; t.ucr = 0; }
+    t.soldiers += n;
+    log("Left " + plural(n, "soldier") + " on the " + D.TERRAIN[t.t].name + " (they can move as a unit next turn).");
+    save(); return { ok: true };
+  }
+  function pickUpInfo() {
+    const h = S.hero, t = here();
+    if (S.over || reportOpen() || busy()) return NO("Not now");
+    if (t.owner !== "player" || !(t.soldiers > 0)) return NO("No soldiers of yours here");
+    if (h.soldiers >= leadershipCap()) return NO("Your party is at its Leadership cap (" + leadershipCap() + ")");
+    return { ok: true, max: Math.min(t.soldiers, leadershipCap() - h.soldiers) };
+  }
+  function pickUp(n) {
+    const i = pickUpInfo(); if (!i.ok) return i;
+    n = Math.min(n || i.max, i.max); const t = here();
+    t.soldiers -= n; S.hero.soldiers += n; if (t.soldiers === 0) { t.uap = 0; t.ucr = 0; }
+    log("Took " + plural(n, "soldier") + " into your party.");
+    save(); return { ok: true, n };
+  }
+  // Buildings: 1 AP + resources, on the tile the hero stands on, which you must own.
+  const BUILD_ORDER = ["house", "boat", "bridge", "watchtower", "mine", "lumber", "fortress"];
+  function prodFits(p, terrain) { return D.BUILD[p].terrain ? D.BUILD[p].terrain === terrain : true; }
+  function buildInfo(type) {
+    const h = S.hero, t = here(), B = D.BUILD[type], T = D.TERRAIN[t.t];
+    if (!B) return NO("Unknown building");
+    if (S.over) return NO("Game over");
+    if (reportOpen()) return NO("Finish the turn report first");
+    if (busy()) return NO("Finish the mission first");
+    if (t.owner !== "player") return NO("Build only on a tile you own");
+    if (B.water && !T.water) return NO("Built on a water tile");
+    if (!B.water && T.water) return NO("Not on water");
+    if (B.terrain && t.t !== B.terrain) return NO("Only on " + D.TERRAIN[B.terrain].name);
+    if (B.shore && !neighbors(h.pos).some(n => D.TERRAIN[S.tiles[n].t].water)) return NO("Needs a water tile next to it");
+    if (B.slot === "p" && t.p) return NO("This tile already has a " + D.BUILD[t.p].name.toLowerCase());
+    if (B.slot === "s" && t.s) return NO("This tile already has a " + (D.BUILD[t.s] ? D.BUILD[t.s].name : D.STRUCT[t.s].name).toLowerCase());
+    const miss = Object.keys(B.cost).filter(r => (h.stock[r] || 0) < B.cost[r]);
+    if (miss.length) return NO("Needs " + Object.keys(B.cost).map(r => B.cost[r] + " " + D.RES_LABEL[r].toLowerCase()).join(" + "));
+    if (h.ap < R.buildAP) return NO("Needs " + R.buildAP + " AP");
+    return { ok: true };
+  }
+  function build(type) {
+    const i = buildInfo(type); if (!i.ok) return i;
+    const h = S.hero, t = here(), B = D.BUILD[type];
+    Object.keys(B.cost).forEach(r => { h.stock[r] -= B.cost[r]; });
+    h.ap -= R.buildAP; S.ownedCredit = 0;
+    if (B.slot === "p") t.p = type; else t.s = type;
+    log("Built a " + B.name.toLowerCase() + " on the " + D.TERRAIN[t.t].name + " (−" + R.buildAP + " AP, −" + Object.keys(B.cost).map(r => B.cost[r] + " " + D.RES_LABEL[r]).join(", ") + ").");
+    save(); return { ok: true };
+  }
+  function unitsList() { return Object.keys(S.tiles).filter(k => S.tiles[k].owner === "player" && S.tiles[k].soldiers > 0).map(k => ({ key: k, n: S.tiles[k].soldiers, ap: S.tiles[k].uap })); }
+
   function ownedCount() { return Object.values(S.tiles).filter(t => t.owner === "player").length; }
 
   return {
     newGame, load, save, hasSave, clearSave, get state() { return S; }, hero, neighbors, isAdjacent,
-    moveInfo, move, attemptInfo, encounterStart, encounterView, encounterChoose, fightRoll, fightRetreat, encounterClose, chooseReward, chooseResource, busy, xpInfo, spendXP, XP_OPTS, chance, statVal, endTurn, beginTurn, setPick, restInfo, rest, shopKind, buySupply, inn, hireInfo, hire, gearOffer, buyGear, marketSell, marketBuy, hiredHere, witsTotal, playerColor, structHere, BUYABLE, useInfo, use, defenseInfo, upkeepPreview, reportOpen, combatMight, leadershipCap, fatiguePenalty, exhausted, ownedCount,
+    moveInfo, move, attemptInfo, unitMoveInfo, unitMove, detachInfo, detach, pickUpInfo, pickUp, buildInfo, build, BUILD_ORDER, unitsList, hasBoat, garrisonTarget, houses, encounterStart, encounterView, encounterChoose, fightRoll, fightRetreat, encounterClose, chooseReward, chooseResource, busy, xpInfo, spendXP, XP_OPTS, chance, statVal, endTurn, beginTurn, setPick, restInfo, rest, shopKind, buySupply, inn, hireInfo, hire, gearOffer, buyGear, marketSell, marketBuy, hiredHere, witsTotal, playerColor, structHere, BUYABLE, useInfo, use, defenseInfo, upkeepPreview, reportOpen, combatMight, leadershipCap, fatiguePenalty, exhausted, ownedCount,
     _forceDice(arr) { forced.push.apply(forced, arr); },
     _fixMission(id) { fixedMission = id || null; try { if (id) localStorage.setItem("hexconquest.test.fixMission", id); else localStorage.removeItem("hexconquest.test.fixMission"); } catch (e) { /* no storage */ } },
     _clearDice() { forced.length = 0; }

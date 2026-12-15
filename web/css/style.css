@@ -275,3 +275,37 @@ h1 { font-size: 132px; margin: 0; letter-spacing: 4px; color: var(--gold); text-
 .xp-opt .why { grid-column: 1; font-size: 19px; color: #ff9b8a; }
 .xp-opt .xo-cost { grid-column: 2; grid-row: 1 / span 3; align-self: center; font-size: 24px; color: #f3d27a; }
 .xp-btn { margin-left: 6px; font-size: .85em; padding: 2px 12px; } .xp-btn.ghosty { opacity: .6; }
+
+/* ---------- Milestone 5: units, buildings, garrison ---------- */
+.tile-panel { max-height: 470px; overflow-y: auto; }
+.tile-panel button.sm { margin-top: 8px; font-size: 22px; padding: 6px 14px; min-height: 48px; }
+.tile-panel button.wide { width: 100%; }
+.btn-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.btn-row.unit-n span { font-size: 24px; padding: 0 10px; margin-top: 8px; }
+.sold-row { margin-top: 8px; font-size: 22px; }
+.note-unexp { margin-top: 4px; font-size: 21px; color: #e8d9b0; font-style: italic; }
+.bld.sold.spent img { filter: grayscale(.75) brightness(.8); }
+.bld.sold.moving img { filter: drop-shadow(0 0 10px #fff) drop-shadow(0 0 4px var(--pc, #e0383e)); }
+.bld.prod img.base, .bld.unexp img { filter: drop-shadow(0 6px 5px rgba(0,0,0,.45)); }
+.badge.unit { border-color: #f3d27a; }
+#party-badge { position: absolute; z-index: 965; transform: translate(-50%, -50%); pointer-events: none; font-size: 22px; font-weight: bold; padding: 2px 10px;
+  background: rgba(14,19,30,.92); border: 2px solid var(--pc, #e0383e); border-radius: 999px; color: #fff; }
+.build { width: 1180px; }
+.build-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 12px 0 16px; }
+.build-opt { display: grid; grid-template-columns: 84px 1fr; grid-template-rows: auto auto; column-gap: 14px; text-align: left; padding: 10px 16px; border-radius: 14px; font-size: 24px; align-items: center; }
+.build-opt .bo-art { grid-row: 1 / span 2; width: 84px; height: 72px; object-fit: contain; }
+.build-opt .bo-main { display: flex; flex-direction: column; }
+.build-opt .bo-name { font-weight: bold; font-size: 26px; }
+.build-opt .bo-eff { font-size: 19px; opacity: .85; }
+.build-opt .why { font-size: 18px; color: #ff9b8a; }
+.build-opt .bo-cost { grid-column: 2; font-size: 20px; color: #f3d27a; }
+.build-opt[disabled] .bo-art { opacity: .55; }
+.garrison { width: 900px; }
+.garrison .dice-row { margin: 10px 0 16px; }
+.garrison #gar-note { font-size: 24px; }
+#side > * { flex-shrink: 0; }
+#side > .tile-panel { flex-shrink: 1; min-height: 170px; }
+#side > #log { flex: 1 1 0; min-height: 0; }
+.ap-row .label { width: 190px; white-space: nowrap; }
+.tile-panel .small-note { font-size: 20px; margin-top: 6px; }
+.btn-row.unit-n #btn-unit-done { margin-left: auto; }

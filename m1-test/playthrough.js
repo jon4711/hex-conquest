@@ -3,6 +3,7 @@ const SHOTS = '/workspace/hex-conquest/screenshots-m2/';
 const SHOTS3 = '/workspace/hex-conquest/screenshots-m3/';
 require('fs').mkdirSync(SHOTS3, { recursive: true });
 const URL = 'http://127.0.0.1:8765/';
+const CUR_V = 5; // save version (Milestone 5)
 (async () => {
   const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
   const p = await b.newPage({ viewport: { width: 1920, height: 1080 } });
@@ -165,7 +166,7 @@ const URL = 'http://127.0.0.1:8765/';
   await p.click('#btn-continue'); await p.waitForTimeout(500);
   const mig = await p.evaluate(() => ({ v: HCGame.state.v, soldiers: HCGame.state.tiles['0,3'].soldiers, troops: HCGame.state.tiles['0,1'].troops, pend: HCGame.state.pendingUpkeep.length }));
   const mig3 = await p.evaluate(() => { const S = HCGame.state; return { color: S.color, town: S.tiles['-2,3'].s, camp: S.tiles['3,0'].s, own: S.tiles['-2,3'].owner, weapon: S.hero.gear.weapon && S.hero.gear.weapon.n }; });
-  check('M1 save migrated all the way to v4 (colour, structures, gear)', mig.v === 4 && mig.soldiers === 0 && mig.troops === 4 && mig.pend === 0 && mig3.color === 'red' && mig3.town === 'town' && mig3.camp === 'camp' && mig3.own === 'player' && mig3.weapon === 1, [mig, mig3]);
+  check('M1 save migrated all the way to the current version (colour, structures, gear)', mig.v === CUR_V && mig.soldiers === 0 && mig.troops === 4 && mig.pend === 0 && mig3.color === 'red' && mig3.town === 'town' && mig3.camp === 'camp' && mig3.own === 'player' && mig3.weapon === 1, [mig, mig3]);
   await endTurn(true); await begin();
   check('migrated game plays on', (await st()).turn >= 3);
   // reload while the report is open reopens it
@@ -334,7 +335,7 @@ const URL = 'http://127.0.0.1:8765/';
   });
   await p.reload(); await p.waitForTimeout(300); await p.click('#btn-continue'); await p.waitForTimeout(600);
   const m2 = await p.evaluate(() => { const S = HCGame.state; return { v: S.v, color: S.color, town: S.tiles['-2,3'].s, own: S.tiles['-2,3'].owner, home: S.tiles['0,3'].s, w: S.hero.gear.weapon.n, pieces: document.querySelectorAll('#pieces .struct').length }; });
-  check('M2 save upgraded to v4 (red, 6 structures, weapon kept)', m2.v === 4 && m2.color === 'red' && m2.town === 'town' && m2.own === 'player' && m2.home === 'home' && m2.w === 1 && m2.pieces === 6, m2);
+  check('M2 save upgraded to the current version (red, 6 structures, weapon kept)', m2.v === CUR_V && m2.color === 'red' && m2.town === 'town' && m2.own === 'player' && m2.home === 'home' && m2.w === 1 && m2.pieces === 6, m2);
 
   // --- screenshot: the home-town flag in all six colours ---
   const b2 = await b.newContext({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 2 });
@@ -359,7 +360,7 @@ const URL = 'http://127.0.0.1:8765/';
   const deck = await p.evaluate(() => ({ n: HCData.DECK.length, uniq: new Set(HCData.DECK).size, state: HCGame.state.deck.length, v: HCGame.state.v,
     full: HCData.DECK.every(id => { const M = HCData.MISSIONS[id]; return M.title && M.art && M.short && M.body.length && M.nodes.start.opts.length; }),
     tiers: HCData.DECK.reduce((a, id) => (a[HCData.MISSIONS[id].tier] = (a[HCData.MISSIONS[id].tier] || 0) + 1, a), {}) }));
-  check('deck: 36 unique missions (18 Easy / 12 Moderate / 6 Hard, as in Appendix A), each with art, short line, full rules and choices; v4 save', deck.n === 36 && deck.uniq === 36 && deck.state === 36 && deck.full && deck.v === 4 && deck.tiers.Easy === 18 && deck.tiers.Moderate === 12 && deck.tiers.Hard === 6, deck);
+  check('deck: 36 unique missions (18 Easy / 12 Moderate / 6 Hard, as in Appendix A), each with art, short line, full rules and choices; current save version', deck.n === 36 && deck.uniq === 36 && deck.state === 36 && deck.full && deck.v === CUR_V && deck.tiers.Easy === 18 && deck.tiers.Moderate === 12 && deck.tiers.Hard === 6, deck);
   const missingArt = await p.evaluate(async () => { const bad = []; const urls = HCData.DECK.map(id => HCData.MISSIONS[id].art).concat(['assets/cards/frame-easy.webp', 'assets/cards/frame-moderate.webp', 'assets/cards/frame-hard.webp', 'assets/cards/back-mission.webp'],
     ['action-point', 'food', 'gauge-fatigue', 'gauge-food', 'gauge-health', 'gauge-water', 'gems', 'gold', 'herbs', 'lumber', 'ore', 'stone', 'water'].map(n => 'assets/icons/' + n + '.webp'));
     for (const u of urls) { const r = await fetch(u, { method: 'HEAD' }); if (!r.ok) bad.push(u); } return bad; });
@@ -461,11 +462,166 @@ const URL = 'http://127.0.0.1:8765/';
   });
   await p.reload(); await p.waitForTimeout(300); await p.click('#btn-continue'); await p.waitForTimeout(700);
   const m3 = await p.evaluate(() => { const S = HCGame.state, used = new Set(Object.values(S.tiles).filter(t => t.mission).map(t => t.mission)).size; return { v: S.v, deck: S.deck.length, used, ch: S.choices.length, perks: !!S.hero.perks }; });
-  check('M3 save upgraded to v4: deck rebuilt without placed cards, old resource choice kept', m3.v === 4 && m3.deck === 36 - m3.used && m3.ch === 1 && m3.perks, m3);
+  check('M3 save upgraded to the current version: deck rebuilt without placed cards, old resource choice kept', m3.v === CUR_V && m3.deck === 36 - m3.used && m3.ch === 1 && m3.perks, m3);
   check('the carried-over choice is offered on load', await p.isVisible('#btn-choose-stone'));
   await p.click('#btn-choose-stone'); await p.waitForTimeout(200);
   check('choice resolved, modal closes', (await p.isHidden('#modal-mission')) && (await p.evaluate(() => HCGame.state.hero.stock.stone)) >= 1);
   console.log('M4 screenshots written to ' + SHOTS4);
+
+
+  // ================= GAME 5: Milestone 5 — detached units, garrison fights, unexplored tiles, buildings =================
+  const SHOTS5 = '/workspace/hex-conquest/screenshots-m5/';
+  require('fs').mkdirSync(SHOTS5, { recursive: true });
+  // End the turn with every king attack forced to fail (king die 1 vs empty, 6+6 for guarded tiles), except tiles in kd (king die per tile).
+  const safeEnd = async kd => {
+    await p.evaluate(kd => { const S = HCGame.state, out = [];
+      Object.keys(S.tiles).sort().filter(k => S.tiles[k].ring === 1 && S.tiles[k].owner === 'king').forEach(rk => HCGame.neighbors(rk).sort().forEach(k => {
+        const t = S.tiles[k]; if (t.owner !== 'player') return; out.push(kd && kd[k] ? kd[k] : 1); if (t.soldiers > 0 || S.hero.pos === k) out.push(6, 6); }));
+      HCGame._clearDice(); HCGame._forceDice(out); }, kd || null);
+    await endTurn(true);
+  };
+  const tp = k => p.evaluate(k => { const S = HCGame.state; S.hero.pos = k; S.hero.ap = 5; S.hero.water = S.hero.waterMax; S.hero.fatigue = 0; HCGame.save(); }, k);
+  const T5 = k => p.evaluate(k => { const t = HCGame.state.tiles[k]; return { owner: t.owner, s: t.s, p: t.p, soldiers: t.soldiers, uap: t.uap, unexplored: t.unexplored, reward: t.reward, mission: t.mission }; }, k);
+  await newGameColor('green');
+  await p.evaluate(() => { const h = HCGame.state.hero; h.soldiers = 4; h.stock.lumber = 20; h.stock.stone = 20; h.stock.ore = 10; h.ap = 5; HCGame.save(); });
+  await tap('0,3'); await p.waitForTimeout(200);
+  check('new games are save version 5 with the new tile fields', await p.evaluate(() => HCGame.state.v === 5 && HCGame.state.tiles['0,3'].p === null && HCGame.state.tiles['0,3'].uap === 0));
+  // --- leave and take soldiers ---
+  await p.click('#btn-leave-1'); let t5 = await T5('0,3'); s = await st();
+  check('Leave 1: party 3, a 1-soldier unit on the home town with 0 AP this turn', s.soldiers === 3 && t5.soldiers === 1 && t5.uap === 0, [s, t5]);
+  await p.click('#btn-take'); s = await st(); check('Take: the soldier rejoins the party', s.soldiers === 4 && (await T5('0,3')).soldiers === 0, s);
+  await p.click('#btn-leave-all'); t5 = await T5('0,3');
+  check('Leave all: a 4-soldier unit; it marched with the hero, so Move unit waits for next turn', t5.soldiers === 4 && (await p.isDisabled('#btn-unit')) && (await p.isVisible('#soldiers-0\\,3')), t5);
+  await safeEnd(); await begin();
+  t5 = await T5('0,3'); check('next turn: the unit has 2 AP', t5.uap === 2, t5);
+  // --- moving a unit over owned tiles (1 AP buys 2 owned moves) ---
+  await p.click('#btn-unit'); await p.waitForTimeout(200);
+  check('unit mode: AP badges around the unit', (await p.evaluate(() => document.querySelectorAll('.badge.unit').length)) >= 2);
+  await tap('-1,3'); await p.waitForTimeout(200);
+  t5 = await T5('-1,3'); check('unit moves to the camp for 1 AP (unit AP 1 left)', t5.soldiers === 4 && t5.uap === 1 && (await T5('0,3')).soldiers === 0, t5);
+  await tap('0,3'); await p.waitForTimeout(200);
+  t5 = await T5('0,3'); check('second owned move on the same AP is free', t5.soldiers === 4 && t5.uap === 1, t5);
+  await p.waitForTimeout(300);
+  await p.screenshot({ path: SHOTS5 + '02-soldier-unit-moving.png' });
+  // --- garrison fight: 1d6 + soldiers vs 7 ---
+  await force([3]); await tap('1,2'); await p.waitForTimeout(400);
+  t5 = await T5('1,2');
+  check('garrison won (3 + 4 soldiers = 7 vs 7): plains claimed, unexplored marker, no mission drawn', t5.owner === 'player' && t5.unexplored && !t5.mission && t5.soldiers === 4 && t5.uap === 0, t5);
+  check('garrison result shown, with the unexplored marker on the board', (await p.isVisible('#modal-garrison')) && /Won/.test(await txt('#gar-banner')) && /1d6 \(3\) \+ 4 soldiers = 7/.test(await txt('#gar-math')) && (await p.isVisible('#unexp-1\\,2')));
+  await p.waitForTimeout(500); await p.screenshot({ path: SHOTS5 + '03-garrison-fight.png' });
+  await p.click('#btn-garrison-ok');
+  // --- hero visits the unexplored tile: mission for the reward only ---
+  await p.evaluate(() => { HCGame.state.hero.ap = 5; HCGame.save(); });
+  await tap('1,2'); await p.waitForTimeout(900);
+  t5 = await T5('1,2');
+  check('hero’s first visit: marker gone, the card is drawn for the reward only', !t5.unexplored && t5.reward && t5.mission === 'E1' && (await p.isVisible('#modal-mission')), t5);
+  await force([1, 1]); await p.click('#btn-fight'); await p.waitForTimeout(300); // E1 is a single roll: it rolls at once
+  check('reward-only mission failed (1+1+Might vs 7)', /Failed/.test(await txt('#m-banner')));
+  await p.click('#btn-continue-m'); await p.waitForTimeout(200);
+  t5 = await T5('1,2'); check('failing the reward-only mission does not cost the tile', t5.owner === 'player' && t5.reward, t5);
+  await p.evaluate(() => HCGame._clearDice());
+  // --- buildings: house via the Build window ---
+  const cap0 = await p.evaluate(() => HCGame.leadershipCap()), ap0 = (await st()).ap;
+  await p.click('#btn-build'); await p.waitForTimeout(200);
+  check('Build window lists all 7 buildings; mine is only for Mountains', (await p.evaluate(() => document.querySelectorAll('#build-opts .build-opt').length)) === 7 && (await p.isDisabled('#build-mine')) && /Only on Mountain/.test(await txt('#build-mine')));
+  await p.click('#build-house'); await p.waitForTimeout(200);
+  s = await st(); t5 = await T5('1,2');
+  check('House: 1 AP + 2 lumber, Leadership cap +1', t5.s === 'house' && s.ap === ap0 - 1 && s.stock.lumber === 18 && (await p.evaluate(() => HCGame.leadershipCap())) === cap0 + 1 && (await p.isVisible('#piece-1\\,2')), [s, t5]);
+  check('one structure per tile: no watchtower next to the house', /already has a house/.test(await p.evaluate(() => HCGame.buildInfo('watchtower').reason)));
+  // --- next turn: garrison loss and a split unit's win ---
+  await safeEnd(); await begin();
+  const tgt = await p.evaluate(() => { const S = HCGame.state; return HCGame.neighbors('1,2').sort().find(k => { const t = S.tiles[k], T = HCData.TERRAIN[t.t]; return t.owner === null && !T.water && !T.rough && t.t !== 'ruins' && !t.s && !t.mission; }) || HCGame.neighbors('1,2').sort().find(k => { const t = S.tiles[k], T = HCData.TERRAIN[t.t]; return t.owner === null && !T.water && t.t !== 'ruins' && !t.s && !t.mission; }); });
+  const tgtAP = await p.evaluate(k => HCGame.unitMoveInfo('1,2', k, 1).ap, tgt);
+  await tap('1,2'); await p.waitForTimeout(200);
+  await p.click('#btn-unit'); await p.click('#btn-unit-less'); await p.click('#btn-unit-less'); await p.click('#btn-unit-less');
+  check('split the unit: move 1 of 4', (await txt('#unit-n')) === '1');
+  await force([1]); await tap(tgt); await p.waitForTimeout(300);
+  t5 = await T5(tgt);
+  check('garrison lost (1 + 1 = 2 vs 7): −1 soldier, tile stays unclaimed', t5.owner === null && (await T5('1,2')).soldiers === 3 && /Lost/.test(await txt('#gar-banner')), [t5, await T5('1,2')]);
+  await p.click('#btn-garrison-ok');
+  await p.evaluate(() => { const t = HCGame.state.tiles['1,2']; t.uap = 2; HCGame.save(); }); // the unit that stayed still has its 2 AP
+  await tap('1,2'); await p.click('#btn-unit'); await p.click('#btn-unit-less'); await p.click('#btn-unit-less');
+  await force([6]); await tap(tgt); await p.waitForTimeout(300);
+  t5 = await T5(tgt);
+  check('a 1-soldier unit wins 6 + 1 = 7: claimed, unexplored, unit AP ' + (2 - tgtAP), t5.owner === 'player' && t5.unexplored && t5.soldiers === 1 && t5.uap === 2 - tgtAP, t5);
+  await p.click('#btn-garrison-ok');
+  // --- what soldiers alone cannot do ---
+  const blocks = await p.evaluate(() => {
+    const S = HCGame.state, out = {};
+    const nextTo = test => { for (const k of Object.keys(S.tiles).sort()) { if (!test(S.tiles[k])) continue; const n = HCGame.neighbors(k).find(x => { const t = S.tiles[x]; return t.ring !== 1 && t.t !== 'fortress' && !HCData.TERRAIN[t.t].water && x !== S.hero.pos; }); if (n) return [n, k]; } return null; };
+    const probe = (pair) => { const [n, k] = pair, t = S.tiles[n], keep = { o: t.owner, s: t.soldiers, a: t.uap }; t.owner = 'player'; t.soldiers = 2; t.uap = 2; const r = HCGame.unitMoveInfo(n, k).reason; t.owner = keep.o; t.soldiers = keep.s; t.uap = keep.a; return r; };
+    out.ruins = probe(nextTo(t => t.t === 'ruins' && t.owner === null));
+    out.water = probe(nextTo(t => HCData.TERRAIN[t.t].water && t.owner === null));
+    S.tiles['-2,3'].owner = null; out.city = probe(nextTo(t => t.s === 'town' && t.owner === null)); S.tiles['-2,3'].owner = 'player';
+    out.king = probe(nextTo(t => t.ring === 1 && t.owner === 'king'));
+    return out; });
+  check('soldiers alone cannot take Ruins or cities, cross water without a bridge, or attack the ring', blocks.ruins === 'Soldiers alone cannot claim Ruins' && blocks.city === 'Soldiers alone cannot take a city' && /bridge/.test(blocks.water) && /Milestone 6/.test(blocks.king), blocks);
+  // --- watchtower + lumber camp on a forest next to the camp and the west town, mine on the mountain town ---
+  await p.evaluate(() => { const t = HCGame.state.tiles['-1,2']; t.owner = 'player'; t.mission = null; HCGame.save(); });
+  await tp('-1,2'); await tap('-1,2');
+  const bw = await p.evaluate(() => [HCGame.build('lumber').ok, HCGame.build('watchtower').ok]);
+  const dv = await p.evaluate(() => ({ f: HCGame.defenseInfo('-1,2'), camp: HCGame.defenseInfo('-1,3').bonus, town: HCGame.defenseInfo('-2,3').bonus, home: HCGame.defenseInfo('0,3').bonus }));
+  check('lumber camp + watchtower on one forest (one production building + one structure)', bw[0] && bw[1] && (await T5('-1,2')).p === 'lumber' && (await T5('-1,2')).s === 'watchtower', bw);
+  check('watchtower: forest +1 terrain +2 building +2 tower = +5; neighbours get +2 (camp 2+2, town 2+2); the home town, not next to it, stays +2', dv.f.bonus === 5 && dv.camp === 4 && dv.town === 4 && dv.home === 2, dv);
+  check('third building on the forest is refused', await p.evaluate(() => /already has a lumber camp/.test(HCGame.buildInfo('lumber').reason) && /already has a watchtower/.test(HCGame.buildInfo('house').reason)));
+  await tp('-3,1'); await tap('-3,1');
+  check('mine on the mountain town', await p.evaluate(() => HCGame.build('mine').ok && HCGame.state.tiles['-3,1'].p === 'mine'));
+  // --- fortress ---
+  const fk = await p.evaluate(() => { const S = HCGame.state; return Object.keys(S.tiles).sort().find(k => { const t = S.tiles[k], T = HCData.TERRAIN[t.t]; return t.owner === null && t.ring >= 2 && !T.water && t.t !== 'ruins' && !t.s && !t.mission && !HCGame.neighbors(k).some(n => S.tiles[n].ring === 1); }); });
+  await p.evaluate(k => { const S = HCGame.state; S.tiles[k].owner = 'player'; S.hero.stock.stone = 10; S.hero.stock.ore = 2; HCGame.save(); }, fk);
+  await tp(fk); await tap(fk);
+  const fort = await p.evaluate(k => { const S = HCGame.state, r = HCGame.build('fortress'); S.hero.health = 3; S.hero.ap = 5; return { ok: r.ok, d: HCGame.defenseInfo(k).parts, stone: S.hero.stock.stone, ore: S.hero.stock.ore }; }, fk);
+  check('fortress: 4 stone + 2 ore, +4 defense on top of the +2 building', fort.ok && fort.d.fortress === 4 && fort.d.structure === 2 && fort.stone === 6 && fort.ore === 0, fort);
+  await tap(fk); await p.click('#btn-rest'); s = await st();
+  check('resting at your fortress fully heals the hero', s.hp === 6, s);
+  await p.evaluate(() => { HCGame.state.hero.gold = 20; HCGame.state.hero.soldiers = 0; HCGame.save(); });
+  await tap(fk); await p.click('#btn-shop'); await p.waitForTimeout(200);
+  await p.click('[data-act="hire"]'); await p.click('[data-act="hire"]');
+  check('fortress hires 2 soldiers a turn (3 gold each), then stops', (await st()).soldiers === 2 && (await st()).gold === 14 && (await p.isDisabled('[data-act="hire"]')) && /hired out 2/.test(await txt('#shop-cols')));
+  await p.click('#btn-shop-close');
+  // --- boat and bridge ---
+  const wb = await p.evaluate(() => { const S = HCGame.state; for (const w of Object.keys(S.tiles).sort()) { const t = S.tiles[w]; if (!HCData.TERRAIN[t.t].water || t.owner) continue;
+    const l = HCGame.neighbors(w).sort().find(x => { const u = S.tiles[x], T = HCData.TERRAIN[u.t]; return !T.water && u.ring >= 2 && !u.s && !u.p && u.t !== 'ruins' && !HCGame.neighbors(x).some(n => S.tiles[n].ring === 1); }); if (l) return { w, l }; } return null; });
+  await p.evaluate(o => { const S = HCGame.state; S.tiles[o.l].owner = 'player'; S.tiles[o.l].mission = null; S.hero.soldiers = 2; HCGame.save(); }, wb);
+  await tp(wb.l); await tap(wb.l);
+  check('no boat yet: the hero cannot enter water', /Needs a boat/.test(await p.evaluate(w => HCGame.moveInfo(w).reason, wb.w)));
+  check('boat built on the shore (2 lumber)', await p.evaluate(() => HCGame.build('boat').ok));
+  check('the boat carries only the hero', /only the hero/.test(await p.evaluate(w => HCGame.moveInfo(w).reason, wb.w)));
+  await tap(wb.l); await p.click('#btn-leave-all');
+  check('hero alone can take the boat onto the water', await p.evaluate(w => HCGame.moveInfo(w).ok, wb.w));
+  check('soldiers cannot follow without a bridge', /bridge/.test(await p.evaluate(o => { const t = HCGame.state.tiles[o.l]; t.uap = 2; return HCGame.unitMoveInfo(o.l, o.w).reason; }, wb)));
+  await tap(wb.w); await p.waitForTimeout(900);
+  check('entering unclaimed water by boat draws its mission', (await p.isVisible('#modal-mission')) && (await st()).pos === wb.w);
+  await p.click('#btn-later');
+  await p.evaluate(w => { const S = HCGame.state; S.tiles[w].owner = 'player'; S.hero.ap = 5; HCGame.save(); }, wb.w); // (as if the lake mission was won)
+  await tap(wb.w);
+  check('bridge built on the water tile (2 lumber + 1 stone)', await p.evaluate(() => HCGame.build('bridge').ok));
+  check('soldiers can now cross onto the bridge', await p.evaluate(o => HCGame.unitMoveInfo(o.l, o.w).ok, wb));
+  // --- production buildings at upkeep ---
+  const before = (await st()).stock;
+  await safeEnd({ '-1,2': 5 });
+  const repM5 = await txt('#modal-report');
+  check('watchtower: king 5+3 = 8 vs the empty forest’s flat 4+5 = 9 — held', /4 troops|Held/.test(repM5) && (await T5('-1,2')).owner === 'player' && /Held/.test(repM5), repM5);
+  check('lumber camp: the forest makes 2 lumber', /Forest: \+2 Lumber \(lumber camp \+1\)/.test(repM5), repM5);
+  await p.click('#rep-upkeep button[data-tile="-3,1"][data-opt="stone"]');
+  await begin();
+  const after = (await st()).stock;
+  check('mine: the mountain town gives 2 stone', after.stone - before.stone >= 2 && /Mountain: \+2 Stone \(mine \+1\)/.test(await p.evaluate(() => HCGame.state.turnReport.upkeep.production.join('|'))), [before, after]);
+  // --- screenshot: buildings on the board ---
+  await p.evaluate(k => { HCGame.state.hero.pos = k; HCGame.state.hero.ap = 0; HCGame.save(); }, fk); // hero on his fortress, out of the way; 0 AP so no move badges
+  await tap(fk); await tap(fk); await p.waitForTimeout(400);
+  await p.evaluate(() => document.querySelectorAll('.badge').forEach(e => e.style.display = 'none'));
+  const pieces = await p.evaluate(() => ({ prod: document.querySelectorAll('#pieces .prod').length, st: [...document.querySelectorAll('#pieces .struct')].map(e => e.className.split(' ').pop()).sort().join(','), un: document.querySelectorAll('#pieces .unexp').length, so: document.querySelectorAll('#pieces .sold').length }));
+  check('board shows every new building piece, the unexplored marker and soldier units', pieces.prod === 2 && ['house', 'boat', 'bridge', 'watchtower', 'fortress'].every(x => pieces.st.includes(x)) && pieces.un === 1 && pieces.so >= 2, pieces);
+  await p.screenshot({ path: SHOTS5 + '01-buildings-on-board.png' });
+  // --- reload keeps everything; a Milestone 4 save is upgraded ---
+  await p.reload(); await p.waitForTimeout(300); await p.click('#btn-continue'); await p.waitForTimeout(600);
+  check('buildings, units and markers survive a reload', (await T5('-1,2')).s === 'watchtower' && (await T5(tgt)).unexplored && (await p.evaluate(() => document.querySelectorAll('#pieces .prod').length)) === 2);
+  await p.evaluate(() => { const S = JSON.parse(localStorage.getItem('hexconquest.save.v1')); S.v = 4; Object.values(S.tiles).forEach(t => { delete t.p; delete t.unexplored; delete t.reward; delete t.uap; delete t.ucr; if (t.s && !['home', 'town', 'camp'].includes(t.s)) t.s = null; }); localStorage.setItem('hexconquest.save.v1', JSON.stringify(S)); });
+  await p.reload(); await p.waitForTimeout(300); await p.click('#btn-continue'); await p.waitForTimeout(600);
+  const m4s = await p.evaluate(() => { const S = HCGame.state, t = S.tiles['1,2']; return { v: S.v, p: S.tiles['0,2'].p, u: t.unexplored, uap: t.uap, sold: t.soldiers }; });
+  check('M4 save upgraded to v5: new fields, stationed soldiers get their 2 AP', m4s.v === 5 && m4s.p === null && m4s.u === false && m4s.uap === (m4s.sold > 0 ? 2 : 0), m4s);
+  console.log('M5 screenshots written to ' + SHOTS5);
 
   await p.setViewportSize({ width: 1280, height: 720 }); await p.waitForTimeout(200);
   console.log('console errors/warnings:', JSON.stringify(errs));

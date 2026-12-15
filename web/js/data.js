@@ -1,4 +1,4 @@
-/* Hex Conquest — Milestone 1–3 data. Rules values live here so they can be tuned without touching game code. */
+/* Hex Conquest — Milestone 1–5 data. Rules values live here so they can be tuned without touching game code. */
 window.HCData = (function () {
   const TERRAIN = {
     forest:   { name: "Forest",           img: "assets/tiles/forest.webp",   rough: true,  defBonus: 1, resource: ["lumber"],        resLabel: "Lumber" },
@@ -75,8 +75,11 @@ window.HCData = (function () {
     kingAttackBonus: 3, emptyDefense: 4, ringTroops: 4, refillEveryTurns: 2, // king rolls 1d6+3; empty tile defends 4; ring refills every 2 turns
     heroAloneLosesHealth: true, herbHeal: 2,
     // Milestone 3: the town shop (all prices in whole gold, straight from the rulebook)
-    structureDefense: 2,
-    xpCost: 3,                                             // Milestone 4: 3 XP raises a stat by 1 or unlocks Pathfinder                                   // any tile with a structure (home town, town, campsite) is +2 harder to take
+    structureDefense: 2,                                   // any tile with a structure is +2 harder to take
+    xpCost: 3,                                             // Milestone 4: 3 XP raises a stat by 1 or unlocks Pathfinder
+    // Milestone 5: detached units, garrison fights, buildings (straight from the rulebook)
+    unitAP: 2, garrisonTarget: 7, buildAP: 1, houseLeadership: 1,
+    build: { watchtower: { def: 2 }, fortress: { def: 4, hire: 2 } },
     shop: { water: 1, food: 1, herbs: 2, inn: 2, soldier: 3, hirePerTownPerTurn: 2, sellOldGear: 1, marketSell: 1, marketGemSell: 3, marketBuy: 2 }
   };
 
@@ -107,11 +110,30 @@ window.HCData = (function () {
     town: { name: "Town",      short: "Town",      art: "assets/buildings/town.webp",      w: 358, h: 232, show: 128 },
     camp: { name: "Campsite",  short: "Camp",      art: "assets/buildings/campsite.webp",  w: 355, h: 284, show: 122 }
   };
+  // Milestone 5: the buildings a player builds. slot "s" = the tile's one structure, "p" = its one production building.
+  const BUILD = {
+    house:      { name: "House",       cost: { lumber: 2 },           slot: "s", effect: "+1 Leadership cap (soldiers in your party)" },
+    boat:       { name: "Boat",        cost: { lumber: 2 },           slot: "s", shore: true, effect: "Your hero (alone) can cross water" },
+    bridge:     { name: "Bridge",      cost: { lumber: 2, stone: 1 }, slot: "s", water: true, effect: "Soldiers and your hero's army cross this water" },
+    watchtower: { name: "Watchtower",  cost: { lumber: 2, stone: 2 }, slot: "s", effect: "+2 defense here and on the tiles next to it" },
+    mine:       { name: "Mine",        cost: { lumber: 2, stone: 1 }, slot: "p", terrain: "mountain", effect: "+1 stone or ore each upkeep" },
+    lumber:     { name: "Lumber camp", cost: { lumber: 2, stone: 1 }, slot: "p", terrain: "forest", effect: "+1 lumber each upkeep" },
+    fortress:   { name: "Fortress",    cost: { stone: 4, ore: 2 },    slot: "s", effect: "+4 defense here; resting fully heals; hire 2 soldiers a turn" }
+  };
+  Object.assign(STRUCT, {
+    house:      { name: "House",       short: "House",      art: "assets/buildings/house.webp",       w: 312, h: 358, show: 92 },
+    boat:       { name: "Boat",        short: "Boat",       art: "assets/buildings/boat.webp",        w: 352, h: 305, show: 104 },
+    bridge:     { name: "Bridge",      short: "Bridge",     art: "assets/buildings/bridge.webp",      w: 358, h: 286, show: 132 },
+    watchtower: { name: "Watchtower",  short: "Tower",      art: "assets/buildings/watchtower.webp",  w: 160, h: 358, show: 56 },
+    fortress:   { name: "Fortress",    short: "Fortress",   art: "assets/buildings/fortress.webp",    w: 356, h: 353, show: 136 },
+    mine:       { name: "Mine",        short: "Mine",       art: "assets/buildings/mine.webp",        w: 359, h: 355, show: 92 },
+    lumber:     { name: "Lumber camp", short: "Lumber",     art: "assets/buildings/lumber-camp.webp", w: 359, h: 295, show: 98 }
+  });
   // Other building pieces (used from Milestone 5 on, plus the soldiers piece for stationed soldiers).
   const PIECES = {
     soldiers:   { art: "assets/buildings/soldiers.webp",   w: 358, h: 245, show: 86 },
     unexplored: { art: "assets/buildings/unexplored.webp", w: 357, h: 327, show: 100 }
   };
 
-  return { TERRAIN, RES_LABEL, HOME, buildBoard, HEROES, MISSIONS, RULES, COLORS, GEAR, SLOT_LABEL, STRUCTURES, STRUCT, PIECES };
+  return { TERRAIN, RES_LABEL, HOME, buildBoard, HEROES, MISSIONS, RULES, COLORS, GEAR, SLOT_LABEL, STRUCTURES, STRUCT, PIECES, BUILD };
 })();

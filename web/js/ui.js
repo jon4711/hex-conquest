@@ -31,6 +31,7 @@
   function facePts(cx, cy, k) { k = k || 0.94; return FACE.map(([x, y]) => (cx + x * TW * k).toFixed(1) + "," + (cy + y * TW * k).toFixed(1)).join(" "); }
 
   let selected = null;
+  let unit = null; // Milestone 5: { from, n } while the player is moving a detached soldier unit
   let toastTimer = null;
   let chosenColor = "red";
   let pieceOrder = {};
@@ -148,6 +149,19 @@
   function onTile(k) {
     const S = G.state;
     if (S.over) return;
+    if (unit) {
+      if (k === unit.from) { unit = null; render(); return; }
+      if (G.isAdjacent(unit.from, k)) {
+        const info = G.unitMoveInfo(unit.from, k, unit.n);
+        if (!info.ok) { toast(info.reason); return; }
+        const from = unit.from, r = G.unitMove(from, k, unit.n), nt = S.tiles[r.to];
+        unit = nt.soldiers > 0 && nt.uap > 0 ? { from: r.to, n: nt.soldiers } : null;
+        selected = r.to; render();
+        if (r.garrison) showGarrison(r.garrison); else toast(G.state.log[0].msg);
+        return;
+      }
+      unit = null;
+    }
     const info = G.moveInfo(k);
     if (G.isAdjacent(S.hero.pos, k)) {
       if (!info.ok) { toast(info.reason); selected = k; render(); return; }
@@ -187,12 +201,12 @@
     Object.keys(S.tiles).forEach(k => {
       const t = S.tiles[k], p = $("hit-" + k), c = centre(t);
       let cls = "hit";
-      if (G.isAdjacent(h.pos, k) && !S.over) {
-        const info = G.moveInfo(k);
+      if (G.isAdjacent(unit ? unit.from : h.pos, k) && !S.over) {
+        const info = unit ? G.unitMoveInfo(unit.from, k, unit.n) : G.moveInfo(k);
         const b = document.createElement("div");
-        b.className = "badge" + (info.ok ? "" : " no");
+        b.className = "badge" + (info.ok ? "" : " no") + (unit ? " unit" : "");
         b.style.left = c.x + "px"; b.style.top = (c.y + 6) + "px";
-        if (info.ok) { cls += " reach"; b.textContent = info.ap === 0 ? "free" : info.ap + " AP"; }
+        if (info.ok) { cls += " reach"; b.textContent = (unit && info.garrison ? "⚔ " : "") + (info.ap === 0 ? "free" : info.ap + " AP"); }
         else b.textContent = shortReason(info.reason);
         board.appendChild(b);
       }
@@ -206,11 +220,14 @@
       p.setAttribute("class", cls);
       setReach(k, cls.indexOf(" reach") >= 0);
       if (t.s) { const f = document.createElement("div"); f.className = "town-flag"; f.textContent = D.STRUCT[t.s].short; f.style.left = c.x + "px"; f.style.top = (c.y + 88) + "px"; f.style.borderColor = pc().halo; board.appendChild(f); }
-      if (t.mission && t.owner !== "player" && k !== h.pos) { const m = document.createElement("div"); m.className = "mission-mark"; m.textContent = "!"; m.style.left = c.x + "px"; m.style.top = (c.y - 10) + "px"; board.appendChild(m); }
+      if (t.mission && (t.owner !== "player" || t.reward) && k !== h.pos) { const m = document.createElement("div"); m.className = "mission-mark"; m.textContent = "!"; m.style.left = c.x + "px"; m.style.top = (c.y - 10) + "px"; board.appendChild(m); }
     });
     // hero token
     const hc = centre(S.tiles[h.pos]), tok = $("hero-token"), onS = !!S.tiles[h.pos].s;
     tok.style.left = (hc.x + (onS ? 66 : 0)) + "px"; tok.style.top = (hc.y + (onS ? 44 : 0)) + "px";
+    let pb = $("party-badge"); if (!pb) { pb = document.createElement("div"); pb.id = "party-badge"; $("board").appendChild(pb); }
+    pb.style.display = h.soldiers > 0 ? "block" : "none"; pb.textContent = "⚔ " + h.soldiers;
+    pb.style.left = (hc.x + (onS ? 66 : 0) + 40) + "px"; pb.style.top = (hc.y + (onS ? 44 : 0) + 34) + "px";
 
     // sidebar
     $("side-portrait").src = H.portrait; $("side-name").textContent = H.name; $("side-class").textContent = H.cls; $("side-turn").textContent = S.turn;
@@ -243,23 +260,49 @@
   // Pieces live in their own layer above the tile highlights (so they stay crisp) and below the badges and the hero.
   function placePieces(k) {
     const t = G.state.tiles[k], c = centre(t), layer = $("pieces"), z = 901 + (pieceOrder[k] || 0);
-    let sp = $("piece-" + k), sig = t.s ? t.s + "|" + pc().hex + "|" + (flagLoaded ? 1 : 0) : "";
-    if (!t.s) { if (sp) sp.remove(); }
+    const hasS = !!t.s, hasP = !!t.p;
+    // the tile's structure (town, camp, house, boat, bridge, watchtower, fortress)
+    let sp = $("piece-" + k), sig = hasS ? t.s + "|" + pc().hex + "|" + (flagLoaded ? 1 : 0) + "|" + hasP : "";
+    if (!hasS) { if (sp) sp.remove(); }
     else if (!sp || sp.dataset.sig !== sig) {
       if (sp) sp.remove();
-      const S_ = D.STRUCT[t.s], w = S_.show, h = w * S_.h / S_.w;
+      const S_ = D.STRUCT[t.s], w = S_.show * (hasP ? 0.86 : 1), h = w * S_.h / S_.w;
       sp = document.createElement("div"); sp.className = "bld struct " + t.s; sp.id = "piece-" + k; sp.dataset.sig = sig;
-      sp.style.width = w + "px"; sp.style.height = h + "px"; sp.style.left = (c.x - w / 2) + "px"; sp.style.top = (c.y + 42 - h) + "px"; sp.style.zIndex = z;
+      sp.style.width = w + "px"; sp.style.height = h + "px"; sp.style.left = (c.x - w / 2 + (hasP ? -34 : 0)) + "px"; sp.style.top = (c.y + 42 - h) + "px"; sp.style.zIndex = z;
       sp.innerHTML = structMarkup(t.s, pc().hex);
       layer.appendChild(sp);
     }
+    // the production building (mine, lumber camp)
+    let pp = $("prod-" + k);
+    if (!hasP) { if (pp) pp.remove(); }
+    else if (!pp || pp.dataset.sig !== t.p + hasS) {
+      if (pp) pp.remove();
+      const S_ = D.STRUCT[t.p], w = S_.show * (hasS ? 0.82 : 1), h = w * S_.h / S_.w;
+      pp = document.createElement("div"); pp.className = "bld prod " + t.p; pp.id = "prod-" + k; pp.dataset.sig = t.p + hasS;
+      pp.style.width = w + "px"; pp.style.height = h + "px"; pp.style.left = (c.x - w / 2 + (hasS ? 50 : 0)) + "px"; pp.style.top = (c.y + (hasS ? 52 : 42) - h) + "px"; pp.style.zIndex = z;
+      pp.innerHTML = '<img class="base" alt="" src="' + S_.art + '">';
+      layer.appendChild(pp);
+    }
+    // the unexplored marker (claimed by soldiers alone; the hero has not been there yet)
+    let ux = $("unexp-" + k);
+    if (!t.unexplored) { if (ux) ux.remove(); }
+    else if (!ux) {
+      const P = D.PIECES.unexplored, w = P.show * (hasS || hasP ? 0.7 : 1), h = w * P.h / P.w;
+      ux = document.createElement("div"); ux.className = "bld unexp"; ux.id = "unexp-" + k;
+      ux.style.width = w + "px"; ux.style.height = h + "px"; ux.style.left = (c.x - w / 2 + (hasS || hasP ? 62 : 0)) + "px"; ux.style.top = (c.y + (hasS || hasP ? -14 : 6) - h) + "px"; ux.style.zIndex = z + 1;
+      ux.innerHTML = '<img alt="" src="' + P.art + '">';
+      layer.appendChild(ux);
+    }
+    // the soldiers piece: this tile's detached unit
     let sd = $("soldiers-" + k);
     if (!(t.soldiers > 0)) { if (sd) sd.remove(); return; }
     const P = D.PIECES.soldiers, w = P.show, h = w * P.h / P.w;
     if (!sd) { sd = document.createElement("div"); sd.className = "bld sold"; sd.id = "soldiers-" + k; layer.appendChild(sd); }
-    sd.style.zIndex = z + 0;
+    sd.style.zIndex = z + 2;
     sd.style.width = w + "px"; sd.style.height = h + "px";
-    sd.style.left = (c.x - w / 2 + (t.s ? -50 : 0)) + "px"; sd.style.top = (c.y + (t.s ? 48 : 40) - h) + "px";
+    sd.style.left = (c.x - w / 2 + (hasS || hasP ? -50 : 0)) + "px"; sd.style.top = (c.y + (hasS || hasP ? 48 : 40) - h) + "px";
+    sd.classList.toggle("spent", t.owner === "player" && !(t.uap > 0));
+    sd.classList.toggle("moving", !!unit && unit.from === k);
     sd.innerHTML = '<img alt="" src="' + P.art + '"><span class="count">' + t.soldiers + "</span>";
   }
 
@@ -280,41 +323,105 @@
     return r;
   }
 
+  function bName(x) { return D.BUILD[x] ? D.BUILD[x].name : D.STRUCT[x].name; }
   function renderTilePanel() {
-    const S = G.state, h = S.hero, k = selected || h.pos, t = S.tiles[k], T = D.TERRAIN[t.t];
-    const here = k === h.pos;
-    let owner = t.owner === "player" ? '<span style="color:' + pc().halo + '">Yours</span>' : t.owner === "king" ? '<span style="color:' + R.kingColor + '">King’s troops</span>' : "Unclaimed";
+    const S = G.state, h = S.hero;
+    if (unit) { renderUnitPanel(); return; }
+    const k = selected || h.pos, t = S.tiles[k], T = D.TERRAIN[t.t];
+    const here = k === h.pos, mine = t.owner === "player";
+    let owner = mine ? '<span style="color:' + pc().halo + '">Yours</span>' : t.owner === "king" ? '<span style="color:' + R.kingColor + '">King’s troops</span>' : "Unclaimed";
     if (t.t === "fortress") owner = '<span style="color:' + R.kingColor + '">The king</span>';
     const traits = [];
     if (T.rough) traits.push("rough (+1 AP, +1 Fatigue)");
     if (T.extraWater) traits.push("+1 Water to enter");
-    if (T.water) traits.push("needs a boat");
+    if (T.water) traits.push(t.s === "bridge" ? "bridge: soldiers can cross" : "needs a boat (hero alone) or a bridge");
     if (T.sickness) traits.push("Endurance check vs 7 or +1 Fatigue");
-    let html = "<h3>" + (here ? "You are on: " : "Looking at: ") + T.name + (t.s ? " · " + D.STRUCT[t.s].name : "") + "</h3>" +
-      "<div>" + owner + " · Produces: " + T.resLabel + "</div>" + (traits.length ? '<div class="muted">' + traits.join(" · ") + "</div>" : "");
-    if (here && t.mission && t.owner !== "player") {
+    const blds = [t.s, t.p].filter(Boolean).map(bName).join(" + ");
+    let html = "<h3>" + (here ? "You are on: " : "Looking at: ") + T.name + (blds ? " · " + blds : "") + "</h3>" +
+      "<div>" + owner + " · Produces: " + T.resLabel + (t.p && mine ? " (+1 from the " + bName(t.p).toLowerCase() + ")" : "") + "</div>" + (traits.length ? '<div class="muted">' + traits.join(" · ") + "</div>" : "");
+    if (t.unexplored) html += '<div class="note-unexp">Unexplored: taken by soldiers. Your hero’s first visit draws its mission, for the reward only.</div>';
+    if (here && t.mission && (!mine || t.reward)) {
       const ai = G.attemptInfo();
-      html += "<div>Mission: <b>" + D.MISSIONS[t.mission].title + "</b>" + (ai.ok ? "" : ' — <span class="bad">' + ai.reason + "</span>") + "</div>" +
+      html += "<div>Mission: <b>" + D.MISSIONS[t.mission].title + "</b>" + (t.reward && mine ? " (reward only)" : "") + (ai.ok ? "" : ' — <span class="bad">' + ai.reason + "</span>") + "</div>" +
         '<button id="btn-open-mission" class="primary">' + (G.busy() ? "Back to the mission" : ai.ok ? "Attempt mission (2 AP)" : "View mission") + "</button>";
     }
     if (t.owner === "king" && t.ring === 1) html += '<div class="bad">Ring troops: ' + t.troops + ". Each turn it attacks your tiles next to it.</div>";
-    if (t.owner === "player") {
-      const di = G.defenseInfo(k);
+    if (mine) {
+      const di = G.defenseInfo(k), pp = di.parts, bits = [];
+      if (pp.terrain) bits.push("terrain +" + pp.terrain); if (pp.structure) bits.push("building +" + pp.structure); if (pp.tower) bits.push("watchtower +" + pp.tower); if (pp.fortress) bits.push("fortress +" + pp.fortress);
       if (di.attackers > 0) html += '<div class="bad">⚔ ' + di.attackers + " king’s ring tile" + (di.attackers > 1 ? "s attack" : " attacks") + " this each turn. " +
-        (di.occupied ? "Guarded: defends 2d6" + (di.bonus ? " +" + di.bonus : "") + "." : "Empty: defends a flat " + di.fixed + " — it will probably fall.") + "</div>";
+        (di.occupied ? "Guarded: defends 2d6" + (di.bonus ? " +" + di.bonus : "") + "." : "Empty: defends a flat " + di.fixed + (di.fixed <= 7 ? " — it will probably fall." : ".")) + "</div>";
+      else if (bits.length && (t.s || t.p || pp.tower)) html += '<div class="muted">Defense ' + bits.join(", ") + ".</div>";
     }
-    if (t.s && t.owner === "player") html += '<div class="muted">' + (t.s === "camp" ? "Rest here. The campsite shop sells only water and food." : "Rest, shop and hire here. No mission.") + "</div>";
-    if (here && t.s && t.owner === "player") {
-      const ri = G.restInfo();
-      html += '<div class="btn-pair"><button id="btn-shop" class="primary">' + (t.s === "camp" ? "Camp shop" : "Open the shop") + "</button>" +
-        '<button id="btn-rest"' + (ri.ok ? "" : " disabled") + ">Rest (1 AP)</button></div>" +
-        '<div class="muted small" style="font-size:20px">Rest: Water and Food to full, −2 Fatigue.' + (t.s !== "camp" ? " The inn clears all Fatigue (2 gold)." : "") + "</div>";
+    const REST = ["home", "town", "camp", "fortress"];
+    if (here && mine && REST.includes(t.s)) {
+      const ri = G.restInfo(), shopLabel = t.s === "camp" ? "Camp shop" : t.s === "fortress" ? "Hire soldiers" : "Open the shop";
+      html += '<div class="btn-pair"><button id="btn-shop" class="primary">' + shopLabel + "</button>" +
+        '<button id="btn-rest"' + (ri.ok ? "" : " disabled") + ">Rest (1 AP)</button></div>";
+    } else if (mine && REST.includes(t.s)) html += '<div class="muted">' + (t.s === "camp" ? "Rest here. The campsite shop sells only water and food." : t.s === "fortress" ? "Rest here to fully heal; hire 2 soldiers a turn." : "Rest, shop and hire here.") + "</div>";
+    // soldiers: the hero's party and this tile's detached unit
+    if (mine && (here || t.soldiers > 0)) {
+      const cap = G.leadershipCap();
+      html += '<div class="sold-row">' + (here ? "Party <b>" + h.soldiers + "/" + cap + "</b> · " : "") + "Unit here <b>" + (t.soldiers || 0) + "</b>" + (t.soldiers > 0 ? " · unit AP <b>" + t.uap + "/" + R.unitAP + "</b>" : "") + "</div><div class=\"btn-row\">";
+      if (here) {
+        const di = G.detachInfo(1), pi = G.pickUpInfo();
+        html += '<button id="btn-leave-1" class="sm"' + (di.ok ? "" : " disabled") + ">Leave 1</button>" + '<button id="btn-leave-all" class="sm"' + (di.ok ? "" : " disabled") + ">Leave all</button>" +
+          '<button id="btn-take" class="sm"' + (pi.ok ? "" : " disabled") + ">Take" + (pi.ok ? " " + pi.max : "") + "</button>";
+      }
+      if (t.soldiers > 0) html += '<button id="btn-unit" class="sm primary"' + (t.uap > 0 && !G.busy() && !G.reportOpen() ? "" : " disabled") + ">Move unit</button>";
+      html += "</div>";
     }
+    if (here && mine) html += '<button id="btn-build" class="sm wide">Build… (1 AP + resources)</button>';
     $("tile-panel").innerHTML = html;
-    const b = $("btn-open-mission"); if (b) b.onclick = openMission;
+    const bm = $("btn-open-mission"); if (bm) bm.onclick = openMission;
     const rb = $("btn-rest"); if (rb) rb.onclick = () => { const r = G.rest(); if (r.ok) toast("Rested: Water and Food full, Fatigue " + G.state.hero.fatigue); render(); };
     const sb = $("btn-shop"); if (sb) sb.onclick = openShop;
+    const l1 = $("btn-leave-1"); if (l1) l1.onclick = () => { const r = G.detach(1); if (!r.ok) toast(r.reason); render(); };
+    const la = $("btn-leave-all"); if (la) la.onclick = () => { const r = G.detach(); if (!r.ok) toast(r.reason); render(); };
+    const tk = $("btn-take"); if (tk) tk.onclick = () => { const r = G.pickUp(); if (!r.ok) toast(r.reason); render(); };
+    const bu = $("btn-unit"); if (bu) bu.onclick = () => { unit = { from: k, n: t.soldiers }; selected = k; render(); };
+    const bb = $("btn-build"); if (bb) bb.onclick = openBuild;
   }
+  function renderUnitPanel() {
+    const S = G.state, t = S.tiles[unit.from], T = D.TERRAIN[t.t];
+    if (!(t.soldiers > 0)) { unit = null; renderTilePanel(); return; }
+    unit.n = Math.max(1, Math.min(unit.n, t.soldiers));
+    $("tile-panel").innerHTML = "<h3>Soldier unit · " + T.name + "</h3>" +
+      "<div>" + t.soldiers + " soldier" + (t.soldiers > 1 ? "s" : "") + " here · unit AP <b>" + t.uap + "/" + R.unitAP + "</b></div>" +
+      '<div class="btn-row unit-n"><button id="btn-unit-less" class="sm"' + (unit.n > 1 ? "" : " disabled") + '>−</button><span>Move <b id="unit-n">' + unit.n + "</b> of " + t.soldiers + '</span><button id="btn-unit-more" class="sm"' + (unit.n < t.soldiers ? "" : " disabled") + '>+</button><button id="btn-unit-done" class="sm primary">Done</button></div>' +
+      '<div class="muted small-note">Tap a tile next to the unit. Unclaimed land: garrison fight, 1d6 + soldiers vs ' + R.garrisonTarget + ".</div>";
+    $("tile-panel").scrollTop = 0;
+    $("btn-unit-less").onclick = () => { unit.n--; render(); };
+    $("btn-unit-more").onclick = () => { unit.n++; render(); };
+    $("btn-unit-done").onclick = () => { unit = null; selected = null; render(); };
+  }
+
+  // ---- Milestone 5: building ----
+  function costHtml(c) { return Object.keys(c).map(r => ico(RES_ICON[r]) + c[r] + " " + D.RES_LABEL[r].toLowerCase()).join(" + "); }
+  function openBuild() { renderBuild(); overlay("modal-build", true); }
+  function renderBuild() {
+    const S = G.state, t = S.tiles[S.hero.pos];
+    $("build-sub").innerHTML = "On your " + D.TERRAIN[t.t].name + ". Each building costs 1 AP plus resources from your stockpile. A tile holds one production building (mine or lumber camp) and one other structure.";
+    $("build-opts").innerHTML = G.BUILD_ORDER.map(x => {
+      const B = D.BUILD[x], i = G.buildInfo(x);
+      return '<button class="build-opt" id="build-' + x + '"' + (i.ok ? "" : " disabled") + '><img class="bo-art" alt="" src="' + D.STRUCT[x].art + '"><span class="bo-main"><span class="bo-name">' + B.name + '</span><span class="bo-eff">' + B.effect + "</span>" +
+        (i.ok ? "" : '<span class="why">' + i.reason + "</span>") + '</span><span class="bo-cost">' + costHtml(B.cost) + "</span></button>";
+    }).join("");
+    G.BUILD_ORDER.forEach(x => $("build-" + x).onclick = () => { const r = G.build(x); if (!r.ok) { toast(r.reason); return; } overlay("modal-build", false); render(); toast(G.state.log[0].msg); });
+  }
+  $("btn-build-close").onclick = () => overlay("modal-build", false);
+
+  // ---- Milestone 5: garrison fight result ----
+  function showGarrison(g) {
+    $("gar-title").textContent = "Garrison fight — " + g.tile;
+    $("gar-die").textContent = g.die; const d = $("gar-die"); d.classList.remove("rolling"); void d.offsetWidth; d.classList.add("rolling");
+    $("gar-math").textContent = "1d6 (" + g.die + ") + " + g.n + " soldier" + (g.n > 1 ? "s" : "") + " = " + g.total + "  vs " + g.target;
+    const ban = $("gar-banner"); ban.className = "banner " + (g.win ? "win" : "lose");
+    ban.textContent = g.win ? "Won! The " + g.tile + " is yours." : "Lost. −1 soldier, and the unit falls back.";
+    $("gar-note").textContent = g.win ? (g.reward ? "Its mission card (" + g.reward + ") stays here for your hero, for the reward only." : "It gets an unexplored marker: your hero’s first visit draws its mission, for the reward only.") : (g.n - 1 > 0 ? "The survivors return to the tile they came from." : "No soldiers survived.");
+    overlay("modal-garrison", true);
+  }
+  $("btn-garrison-ok").onclick = () => { overlay("modal-garrison", false); render(); };
 
   function pips(n, max) { let s = ""; for (let i = 0; i < max; i++) s += '<div class="pip' + (i < n ? " on" : "") + '"></div>'; return s; }
   function gauge(cls, label, n, max, warn) { return '<div class="gauge ' + cls + (warn ? " warn" : "") + '"><span class="label">' + ico("gauge-" + cls) + label + '</span><div class="pips">' + pips(n, max) + '</div><span class="num">' + n + "/" + max + "</span></div>"; }
@@ -528,11 +635,20 @@
   function renderShop() {
     const S = G.state, h = S.hero, t = S.tiles[h.pos], kind = G.shopKind(), P = R.shop;
     if (!kind) { overlay("modal-shop", false); return; }
-    $("shop-title").textContent = kind === "camp" ? "Campsite shop" : t.s === "home" ? "Town shop — Home Town" : "Town shop";
-    $("shop-sub").textContent = kind === "camp" ? "A campsite sells only water and food." : "Shopping and hiring are free (0 AP). Prices are in whole gold.";
+    $("shop-title").textContent = kind === "camp" ? "Campsite shop" : kind === "fort" ? "Your fortress" : t.s === "home" ? "Town shop — Home Town" : "Town shop";
+    $("shop-sub").textContent = kind === "camp" ? "A campsite sells only water and food." : kind === "fort" ? "Hire up to " + R.build.fortress.hire + " soldiers a turn here, 0 AP. Resting here fully heals you." : "Shopping and hiring are free (0 AP). Prices are in whole gold.";
     $("shop-gold").innerHTML = ico("gold") + h.gold + " gold";
     $("shop-art").innerHTML = '<div class="shop-art-in ' + t.s + '">' + structMarkup(t.s, pc().hex) + "</div>";
     const g = x => ico("gold", "sm") + x + " g";
+    if (kind === "fort") {
+      const hi = G.hireInfo();
+      $("shop-cols").className = "shop-cols camp";
+      $("shop-cols").innerHTML = '<div class="shop-col"><h3>Soldiers</h3>' + shopBtn("hire", "", "Hire a soldier", "party " + h.soldiers + "/" + G.leadershipCap() + " · hired here this turn " + G.hiredHere() + "/" + R.build.fortress.hire, g(P.soldier), hi.ok ? "" : hi.reason) +
+        '</div><div class="shop-col"><div class="camp-note"><h3>Fortress</h3><p>+4 defense on this tile (on top of the +2 for a building). Rest here (1 AP) to refill Water and Food, remove 2 Fatigue and heal to full Health.</p></div></div>';
+      $("shop-msg").textContent = shopMsg;
+      document.querySelectorAll("#shop-cols [data-act]").forEach(b => b.onclick = () => shopAct(b.dataset.act, b.dataset.arg));
+      return;
+    }
     // supplies
     let c1 = "<h3>Supplies</h3>" +
       shopBtn("water", "", ico("water") + "Water refill", "back to full (" + h.water + "/" + h.waterMax + ")", g(P.water), h.water >= h.waterMax ? "Water is full" : h.gold < P.water ? "Need " + P.water + " gold" : "") +

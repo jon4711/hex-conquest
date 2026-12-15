@@ -1,4 +1,4 @@
-/* Hex Conquest — Milestone 1–5 data. Rules values live here so they can be tuned without touching game code. */
+/* Hex Conquest — Milestone 1–6 data. Rules values live here so they can be tuned without touching game code. */
 window.HCData = (function () {
   const TERRAIN = {
     forest:   { name: "Forest",           img: "assets/tiles/forest.webp",   rough: true,  defBonus: 1, resource: ["lumber"],        resLabel: "Lumber" },
@@ -79,6 +79,8 @@ window.HCData = (function () {
     xpCost: 3,                                             // Milestone 4: 3 XP raises a stat by 1 or unlocks Pathfinder
     // Milestone 5: detached units, garrison fights, buildings (straight from the rulebook)
     unitAP: 2, garrisonTarget: 7, buildAP: 1, houseLeadership: 1,
+    // Milestone 6: the ring and the king
+    ringTarget: 14, kingTarget: 20, kingPerRing: 2, kingMinSoldiers: 5, hardLoss: 2, hardXP: 3, boatAttackPenalty: 1, winTiles: 19,
     build: { watchtower: { def: 2 }, fortress: { def: 4, hire: 2 } },
     shop: { water: 1, food: 1, herbs: 2, inn: 2, soldier: 3, hirePerTownPerTurn: 2, sellOldGear: 1, marketSell: 1, marketGemSell: 3, marketBuy: 2 }
   };

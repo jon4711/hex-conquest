@@ -16,7 +16,7 @@
     <div class="title-wrap">
       <img class="title-fortress" src="assets/tiles/fortress.webp" alt="">
       <h1>Hex Conquest</h1>
-      <p class="subtitle">Milestone 5 · Soldiers and buildings</p>
+      <p class="subtitle">Milestone 6 · The king and winning</p>
       <div class="menu">
         <button id="btn-continue" class="big hidden">Continue</button>
         <button id="btn-new" class="big primary">New Game</button>
@@ -101,6 +101,24 @@
     </div>
   </div>
 
+  <!-- Milestone 6: ring fights and the fight with the king -->
+  <div id="modal-battle" class="overlay hidden">
+    <div class="battle">
+      <div class="bt-left"><img id="bt-art" alt=""><div id="bt-troops" class="bt-troops"></div></div>
+      <div class="bt-panel">
+        <h2 id="bt-title"></h2>
+        <p id="bt-sub" class="bt-sub"></p>
+        <div class="dice-row"><div class="die" id="bt-die1"></div><div class="die" id="bt-die2"></div><div id="bt-math" class="math"></div></div>
+        <ol id="bt-rounds" class="f-rounds"></ol>
+        <div id="bt-party" class="f-party"></div>
+        <div id="bt-odds" class="f-odds"></div>
+        <div id="bt-banner" class="banner hidden"></div>
+        <ul id="bt-gains" class="gains"></ul>
+        <div class="row mp-btns"><button id="btn-battle-roll" class="big primary">Roll round 1</button><button id="btn-battle-retreat" class="big hidden">Retreat</button><button id="btn-battle-close" class="big primary hidden">Continue</button></div>
+      </div>
+    </div>
+  </div>
+
   <!-- Milestone 5: build on your tile -->
   <div id="modal-build" class="overlay hidden">
     <div class="panel build">
@@ -169,7 +187,7 @@
   <!-- Help -->
   <div id="modal-help" class="overlay hidden">
     <div class="panel help">
-      <h2>How to Play (Milestone 5)</h2>
+      <h2>How to Play (Milestone 6)</h2>
       <ul>
         <li>Tap a glowing tile next to your hero to move there. The badge shows the AP it costs.</li>
         <li>Unowned land costs <b>1 AP</b>. Forest, Hills, Mountain and Swamp cost <b>+1 AP</b> and add 1 Fatigue.</li>
@@ -179,6 +197,8 @@
         <li>Entering unowned land draws a card from the 36-card mission deck. Attempting it costs <b>2 AP</b>. Checks are 2d6 + a stat (combat: + Might + 1 per soldier) against the card's number: 7 Easy, 10 Moderate, 14 Hard.</li>
         <li>Easy fights are one roll. Moderate and Hard fights go in <b>rounds</b>: each miss costs soldiers first (1, or 2 on Hard), then Health. Between rounds, press on or retreat.</li>
         <li><b>Soldiers</b>: leave soldiers on a tile you own and they become a <b>unit</b> with 2 AP a turn (from next turn). Units entering unclaimed land fight a garrison: 1d6 + soldiers vs 7. Won tiles get an <b>unexplored</b> marker; your hero's first visit plays its mission for the reward only. Soldiers alone can't take Ruins or cities.</li>
+        <li><b>The king</b>: attack a ring tile from a tile you hold (2 AP): 2d6 + Might + soldiers vs 14 (+1 Forest/Hills/Mountain). Each hit removes 1 troop; misses cost 2 soldiers. Take all 6 ring tiles, or take one and attack the fortress the same turn (punch-through): 20 + 2 per ring tile he still holds, from a ring tile you hold, with 5+ soldiers.</li>
+        <li><b>Win</b>: overthrow the king and hold at least 19 of the 36 tiles. If your hero reaches 0 Health, the game is lost.</li>
         <li><b>Build</b> (1 AP + resources, on your hero's tile): House, Boat, Bridge, Watchtower, Mine, Lumber camp, Fortress.</li>
         <li><b>XP</b>: Easy 1, Moderate 2, Hard 3. Spend 3 XP to raise a stat by 1 or unlock Pathfinder (no extra AP on rough terrain).</li>
         <li>At 4+ Fatigue you take −1 on rolls. At full Fatigue you can’t move or fight.</li>
@@ -216,10 +236,11 @@
 
   <!-- Game over -->
   <div id="modal-over" class="overlay hidden">
-    <div class="panel narrow">
-      <h2>Your hero has fallen</h2>
-      <p id="over-cause"></p><p class="muted">In solo play, the game ends when your starting hero reaches 0 Health.</p>
-      <div class="row"><button id="btn-over-new" class="big primary">New Game</button></div>
+    <div id="over-panel" class="panel narrow over">
+      <img id="over-art" class="over-art" alt="">
+      <h2 id="over-title">Your hero has fallen</h2>
+      <p id="over-cause"></p><p id="over-note" class="muted">In solo play, the game ends when your starting hero reaches 0 Health.</p>
+      <div class="row"><button id="btn-over-new" class="big primary">New Game</button><button id="btn-over-title" class="big ghost">Back to Title</button></div>
     </div>
   </div>
 

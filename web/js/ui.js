@@ -112,8 +112,16 @@
   $("btn-intro-back").onclick = title;
 
   // ---- Game screen ----
-  function showOver() { $("over-cause").textContent = G.state.deathCause || ""; overlay("modal-over", true); }
-  function enterGame() { show("game"); buildBoard(); render(); if (G.reportOpen()) showReport(); else if (G.state.over) showOver(); else if (G.busy()) openMission(); }
+  function showOver() {
+    const S = G.state, won = S.over === "won";
+    $("over-panel").className = "panel narrow over " + (won ? "won" : "lost");
+    $("over-title").textContent = won ? "Victory! The king is overthrown" : "Your hero has fallen";
+    $("over-cause").textContent = won ? "You overthrew the king and hold " + G.ownedSelectable() + " of the 36 tiles (the fortress too). Turn " + S.turn + "." : (S.deathCause || "");
+    $("over-note").textContent = won ? "Default win: overthrow the king and control at least " + R.winTiles + " of the 36 tiles." : "In solo play, the game ends when your starting hero reaches 0 Health.";
+    $("over-art").src = won ? "assets/tiles/fortress.webp" : D.HEROES[S.hero.id].portrait;
+    overlay("modal-over", true);
+  }
+  function enterGame() { show("game"); buildBoard(); render(); if (G.reportOpen()) showReport(); else if (G.state.over) showOver(); else if (G.state.battle) openBattle(); else if (G.busy()) openMission(); }
 
   function buildBoard() {
     const S = G.state, board = $("board");
@@ -148,7 +156,7 @@
 
   function onTile(k) {
     const S = G.state;
-    if (S.over) return;
+    if (S.over) { showOver(); return; }
     if (unit) {
       if (k === unit.from) { unit = null; render(); return; }
       if (G.isAdjacent(unit.from, k)) {
@@ -177,6 +185,8 @@
   }
 
   function render() {
+    // a win or loss reached outside a modal (a unit's claim, a move) still opens the game-over screen
+    queueMicrotask(() => { const S = G.state; if (S && S.over && $("screen-game").classList.contains("active") && !document.querySelector(".overlay:not(.hidden)")) showOver(); });
     const S = G.state, h = S.hero, H = D.HEROES[h.id];
     // tiles: ownership glow
     Object.keys(S.tiles).forEach(k => {
@@ -206,15 +216,17 @@
         const b = document.createElement("div");
         b.className = "badge" + (info.ok ? "" : " no") + (unit ? " unit" : "");
         b.style.left = c.x + "px"; b.style.top = (c.y + 6) + "px";
-        if (info.ok) { cls += " reach"; b.textContent = (unit && info.garrison ? "⚔ " : "") + (info.ap === 0 ? "free" : info.ap + " AP"); }
-        else b.textContent = shortReason(info.reason);
+        const atk = !unit && (t.owner === "king" || (t.t === "fortress" && t.owner !== "player")) ? G.attackInfo(k) : null;
+        if (atk && atk.ok) { b.className = "badge attack"; b.textContent = "⚔ Attack"; }
+        else if (info.ok) { cls += " reach"; b.textContent = (unit && (info.garrison || info.ringAttack) ? "⚔ " : "") + (info.ap === 0 ? "free" : info.ap + " AP"); }
+        else b.textContent = t.t === "fortress" ? "The king" : shortReason(info.reason);
         board.appendChild(b);
       }
       if (t.owner === "player") {
         const di = G.defenseInfo(k);
         if (di.attackers > 0) { const e = document.createElement("div"); e.className = "threat"; e.textContent = "⚔ " + di.attackers + (di.occupied ? "" : " · open"); e.style.left = (c.x + 56) + "px"; e.style.top = (c.y + 38) + "px"; board.appendChild(e); }
       } else if (t.owner === "king" && t.ring === 1) {
-        const e = document.createElement("div"); e.className = "troops"; e.textContent = t.troops + " troops"; e.style.left = c.x + "px"; e.style.top = (c.y + 44) + "px"; board.appendChild(e);
+        const e = document.createElement("div"); e.className = "troops"; e.textContent = t.troops + (t.troops === 1 ? " troop" : " troops"); e.style.left = c.x + "px"; e.style.top = (c.y + 8) + "px"; board.appendChild(e);
       }
       if (k === selected) cls += " selected";
       p.setAttribute("class", cls);
@@ -237,7 +249,7 @@
       gauge("fatigue", "Fatigue", h.fatigue, h.fatigueMax, h.fatigue >= R.fatiguePenaltyAt) + gauge("health", "Health", h.health, h.healthMax, h.health <= 2);
     const tb = h.gear.trinket, lead = G.leadershipCap() - 3;
     $("stats-line").innerHTML = "Might <b>" + h.stats.might + "</b> (+" + h.weaponMight + " weapon) · Wits <b>" + G.witsTotal() + "</b>" + (tb && tb.kind === "wits" ? " (+" + tb.n + ")" : "") + " · Endurance <b>" + h.stats.endurance +
-      "</b> · Leadership <b>" + lead + "</b>" + (tb && tb.kind === "leadership" ? " (+" + tb.n + ")" : "") + "<br>Armor <b>" + (h.gear.armor ? "blocks " + h.gear.armor.n : "none") + "</b> · Trinket <b>" + (tb ? "+" + tb.n + " " + (tb.kind === "wits" ? "Wits" : "Leadership") : "none") + "</b><br>XP <b>" + h.xp + "</b>" + (h.perks && h.perks.pathfinder ? " · Pathfinder" : "") + " · Gold " + ico("gold") + "<b>" + h.gold + "</b> · Soldiers <b>" + h.soldiers + "</b> · Tiles owned <b>" + G.ownedCount() + "</b>" +
+      "</b> · Leadership <b>" + lead + "</b>" + (tb && tb.kind === "leadership" ? " (+" + tb.n + ")" : "") + "<br>Armor <b>" + (h.gear.armor ? "blocks " + h.gear.armor.n : "none") + "</b> · Trinket <b>" + (tb ? "+" + tb.n + " " + (tb.kind === "wits" ? "Wits" : "Leadership") : "none") + "</b><br>XP <b>" + h.xp + "</b>" + (h.perks && h.perks.pathfinder ? " · Pathfinder" : "") + " · Gold " + ico("gold") + "<b>" + h.gold + "</b> · Soldiers <b>" + h.soldiers + "</b> · Tiles owned <b>" + G.ownedCount() + "</b>" + (S.kingDown ? ' · <span class="ok">King overthrown — hold ' + R.winTiles + "</span>" : "") +
       (G.fatiguePenalty() ? ' · <span class="bad">−1 on rolls (tired)</span>' : "") +
       (h.xp >= R.xpCost && !S.over ? ' <button id="btn-xp" class="chip use xp-btn">Spend XP</button>' : ' <button id="btn-xp" class="chip xp-btn ghosty">XP</button>');
     $("btn-xp").onclick = () => { if (G.busy()) { openMission(); return; } openXP(); };
@@ -286,12 +298,11 @@
     // the unexplored marker (claimed by soldiers alone; the hero has not been there yet)
     let ux = $("unexp-" + k);
     if (!t.unexplored) { if (ux) ux.remove(); }
-    else if (!ux) {
-      const P = D.PIECES.unexplored, w = P.show * (hasS || hasP ? 0.7 : 1), h = w * P.h / P.w;
-      ux = document.createElement("div"); ux.className = "bld unexp"; ux.id = "unexp-" + k;
-      ux.style.width = w + "px"; ux.style.height = h + "px"; ux.style.left = (c.x - w / 2 + (hasS || hasP ? 62 : 0)) + "px"; ux.style.top = (c.y + (hasS || hasP ? -14 : 6) - h) + "px"; ux.style.zIndex = z + 1;
-      ux.innerHTML = '<img alt="" src="' + P.art + '">';
-      layer.appendChild(ux);
+    else {
+      // M6 polish: the marker sits beside the soldiers piece (and its count) instead of under it
+      const P = D.PIECES.unexplored, crowd = hasS || hasP, unitHere = t.soldiers > 0, w = P.show * (crowd || unitHere ? 0.7 : 1), h = w * P.h / P.w;
+      if (!ux) { ux = document.createElement("div"); ux.className = "bld unexp"; ux.id = "unexp-" + k; ux.innerHTML = '<img alt="" src="' + P.art + '">'; layer.appendChild(ux); }
+      ux.style.width = w + "px"; ux.style.height = h + "px"; ux.style.left = (c.x - w / 2 + (crowd ? 62 : unitHere ? 58 : 0)) + "px"; ux.style.top = (c.y + (crowd ? 4 : 40) - h) + "px"; ux.style.zIndex = z + 3;
     }
     // the soldiers piece: this tile's detached unit
     let sd = $("soldiers-" + k);
@@ -300,7 +311,7 @@
     if (!sd) { sd = document.createElement("div"); sd.className = "bld sold"; sd.id = "soldiers-" + k; layer.appendChild(sd); }
     sd.style.zIndex = z + 2;
     sd.style.width = w + "px"; sd.style.height = h + "px";
-    sd.style.left = (c.x - w / 2 + (hasS || hasP ? -50 : 0)) + "px"; sd.style.top = (c.y + (hasS || hasP ? 48 : 40) - h) + "px";
+    sd.style.left = (c.x - w / 2 + (hasS || hasP ? -50 : t.unexplored ? -40 : 0)) + "px"; sd.style.top = (c.y + (hasS || hasP ? 48 : 40) - h) + "px";
     sd.classList.toggle("spent", t.owner === "player" && !(t.uap > 0));
     sd.classList.toggle("moving", !!unit && unit.from === k);
     sd.innerHTML = '<img alt="" src="' + P.art + '"><span class="count">' + t.soldiers + "</span>";
@@ -345,7 +356,13 @@
       html += "<div>Mission: <b>" + D.MISSIONS[t.mission].title + "</b>" + (t.reward && mine ? " (reward only)" : "") + (ai.ok ? "" : ' — <span class="bad">' + ai.reason + "</span>") + "</div>" +
         '<button id="btn-open-mission" class="primary">' + (G.busy() ? "Back to the mission" : ai.ok ? "Attempt mission (2 AP)" : "View mission") + "</button>";
     }
-    if (t.owner === "king" && t.ring === 1) html += '<div class="bad">Ring troops: ' + t.troops + ". Each turn it attacks your tiles next to it.</div>";
+    if (t.owner === "king" && t.ring === 1) html += '<div class="bad">Ring troops: ' + t.troops + "." + (S.kingDown ? " Leaderless: no more attacks." : " Each turn it attacks your tiles next to it.") + "</div>";
+    if (t.t === "fortress" && t.owner !== "player") html += '<div class="bad">The king: challenge ' + R.kingTarget + " + " + R.kingPerRing + " per ring tile he holds (" + G.kingRingHeld() + ") = " + (R.kingTarget + R.kingPerRing * G.kingRingHeld()) + ". Attack from a ring tile you hold, with " + R.kingMinSoldiers + "+ soldiers, after taking all 6 or taking one this turn.</div>";
+    if (!here && (t.owner === "king" || (t.t === "fortress" && t.owner !== "player"))) {
+      const ai = G.attackInfo(k);
+      html += (ai.ok ? "<div>" + (ai.king ? "Fight the king" : "Ring fight") + ": need <b>" + ai.target + "</b>" + (ai.king ? "" : " · " + ai.troops + " hit" + (ai.troops === 1 ? "" : "s") + " to take it") + " · " + ai.chance + "/36 a round" + (ai.boat ? " · −1 by boat" : "") + "</div>" : '<div class="bad">' + ai.reason + "</div>") +
+        '<button id="btn-attack" class="primary"' + (ai.ok ? "" : " disabled") + ">" + (t.t === "fortress" ? "Attack the king (2 AP)" : "Attack (2 AP)") + "</button>";
+    }
     if (mine) {
       const di = G.defenseInfo(k), pp = di.parts, bits = [];
       if (pp.terrain) bits.push("terrain +" + pp.terrain); if (pp.structure) bits.push("building +" + pp.structure); if (pp.tower) bits.push("watchtower +" + pp.tower); if (pp.fortress) bits.push("fortress +" + pp.fortress);
@@ -374,6 +391,7 @@
     if (here && mine) html += '<button id="btn-build" class="sm wide">Build… (1 AP + resources)</button>';
     $("tile-panel").innerHTML = html;
     const bm = $("btn-open-mission"); if (bm) bm.onclick = openMission;
+    const ba = $("btn-attack"); if (ba) ba.onclick = () => { const r = G.attackStart(k); if (!r.ok) { toast(r.reason); return; } selected = null; render(); openBattle(); };
     const rb = $("btn-rest"); if (rb) rb.onclick = () => { const r = G.rest(); if (r.ok) toast("Rested: Water and Food full, Fatigue " + G.state.hero.fatigue); render(); };
     const sb = $("btn-shop"); if (sb) sb.onclick = openShop;
     const l1 = $("btn-leave-1"); if (l1) l1.onclick = () => { const r = G.detach(1); if (!r.ok) toast(r.reason); render(); };
@@ -417,7 +435,8 @@
     $("gar-die").textContent = g.die; const d = $("gar-die"); d.classList.remove("rolling"); void d.offsetWidth; d.classList.add("rolling");
     $("gar-math").textContent = "1d6 (" + g.die + ") + " + g.n + " soldier" + (g.n > 1 ? "s" : "") + " = " + g.total + "  vs " + g.target;
     const ban = $("gar-banner"); ban.className = "banner " + (g.win ? "win" : "lose");
-    ban.textContent = g.win ? "Won! The " + g.tile + " is yours." : "Lost. −1 soldier, and the unit falls back.";
+    ban.textContent = g.ring ? (g.win ? (g.taken ? "Hit! The last troop falls: the tile is yours." : "Hit! " + g.troopsLeft + " troop" + (g.troopsLeft === 1 ? "" : "s") + " left.") : "Miss. −" + g.lost + " soldier" + (g.lost > 1 ? "s" : "") + ", the unit falls back.") : g.win ? "Won! The " + g.tile + " is yours." : "Lost. −1 soldier, and the unit falls back.";
+    if (g.ring) { $("gar-title").textContent = "Soldiers attack the " + g.tile; $("gar-note").textContent = "A unit attack takes the unit’s full 2 AP: one roll of 1d6 + soldiers vs 14 (+ terrain)."; overlay("modal-garrison", true); return; }
     $("gar-note").textContent = g.win ? (g.reward ? "Its mission card (" + g.reward + ") stays here for your hero, for the reward only." : "It gets an unexplored marker: your hero’s first visit draws its mission, for the reward only.") : (g.n - 1 > 0 ? "The survivors return to the tile they came from." : "No soldiers survived.");
     overlay("modal-garrison", true);
   }
@@ -590,6 +609,44 @@
   }
   $("btn-xp-close").onclick = () => { overlay("modal-xp", false); render(); };
 
+  // ---- Milestone 6: ring fights and the king ----
+  function openBattle() { renderBattle(false); overlay("modal-battle", true); }
+  function renderBattle(animate) {
+    const S = G.state, v = G.battleView(); if (!v) { overlay("modal-battle", false); return; }
+    const t = S.tiles[v.tile], T = D.TERRAIN[t.t], king = v.kind === "king";
+    $("bt-art").src = T.img;
+    $("bt-title").textContent = king ? "The king’s fortress" : "Ring fight — the king’s " + T.name;
+    const pp = v.parts;
+    $("bt-sub").textContent = king ? (pp.ring ? "Challenge " + pp.base + " + " + pp.ring + " (" + (pp.ring / R.kingPerRing) + " ring tile" + (pp.ring / R.kingPerRing === 1 ? "" : "s") + " he still holds) = " + v.target : "Challenge " + v.target + " (you hold all 6 ring tiles)") + ". One hit overthrows him."
+      : "Challenge " + pp.base + (pp.terrain ? " + " + pp.terrain + " terrain" : "") + " = " + v.target + ". Each hit removes 1 troop; take the last and the tile is yours.";
+    $("bt-troops").innerHTML = king ? "" : "Troops " + '<span class="tpips">' + Array.from({ length: Math.max(v.troopsStart, v.troops) }, (_, i) => '<i class="' + (i < v.troops ? "on" : "") + '"></i>').join("") + "</span> <b>" + v.troops + "</b> left";
+    const last = v.rolls[v.rolls.length - 1];
+    $("bt-die1").textContent = last ? last.dice[0] : "?"; $("bt-die2").textContent = last ? last.dice[1] : "?";
+    if (animate) ["bt-die1", "bt-die2"].forEach(id => { const d = $(id); d.classList.remove("rolling"); void d.offsetWidth; d.classList.add("rolling"); });
+    $("bt-math").textContent = last ? last.dice[0] + " + " + last.dice[1] + " + Might " + last.might + (last.soldiers ? " + soldiers " + last.soldiers : "") + (last.bonus ? " + 1" : "") + (last.penalty ? " − 1 tired" : "") + (last.boat ? " − 1 boat" : "") + " = " + last.total + " vs " + last.target : "Ready to roll";
+    $("bt-rounds").innerHTML = v.rolls.map(r => '<li class="' + (r.hit ? "ok" : "bad") + '">Round ' + r.round + ": " + r.total + " vs " + r.target + (r.hit ? (king ? " — the king falls!" : " — hit! " + r.troopsLeft + " troop" + (r.troopsLeft === 1 ? "" : "s") + " left") : " — miss: " + r.losses.join(", ")) + "</li>").join("");
+    const h = S.hero, p = v.modParts;
+    $("bt-party").innerHTML = ico("gauge-health") + "Health <b>" + h.health + "/" + h.healthMax + "</b> · Soldiers <b>" + h.soldiers + "</b>" + (h.gear.armor ? " · Armor blocks left <b>" + v.armorLeft + "</b>" : "") + " · each miss costs " + v.loss + " (soldiers first)";
+    const done = v.done;
+    $("bt-odds").innerHTML = done ? "" : "Next roll: 2d6 + Might " + p.might + (p.soldiers ? " + soldiers " + p.soldiers : "") + (p.bonus ? " + 1 blessing" : "") + (p.penalty ? " − 1 tired" : "") + (p.boat ? " − 1 crossing by boat" : "") + " · need " + v.need + "+ on the dice · <b>" + v.chance + "/36</b>";
+    const ban = $("bt-banner");
+    if (done) {
+      ban.className = "banner " + (done.end === "won" ? "win" : "lose");
+      ban.textContent = done.end === "won" ? (king ? "The king is overthrown!" : "The tile is yours!") : done.end === "retreated" ? "You broke off the attack." : S.over ? "You have fallen." : "Defeated.";
+      $("bt-gains").innerHTML = done.gains.map(g => '<li class="ok">' + escapeHtml(g) + "</li>").concat(done.losses.map(g => '<li class="bad">' + escapeHtml(g) + "</li>")).join("");
+    } else { ban.className = "banner hidden"; $("bt-gains").innerHTML = ""; }
+    $("btn-battle-roll").classList.toggle("hidden", !!done); $("btn-battle-roll").disabled = !v.canRoll;
+    $("btn-battle-roll").textContent = v.round === 0 ? "Roll round 1" : "Press on — roll round " + (v.round + 1);
+    $("btn-battle-retreat").classList.toggle("hidden", !!done || !v.canRetreat);
+    $("btn-battle-close").classList.toggle("hidden", !done);
+  }
+  $("btn-battle-roll").onclick = () => { const r = G.battleRoll(); if (!r.ok) { toast(r.reason); return; } render(); renderBattle(true); };
+  $("btn-battle-retreat").onclick = () => { const r = G.battleRetreat(); if (!r.ok) { toast(r.reason); return; } render(); renderBattle(false); };
+  $("btn-battle-close").onclick = () => {
+    G.battleClose(); overlay("modal-battle", false); selected = null; render();
+    if (G.state.over) showOver(); else if (G.state.choices.length) openMission();
+  };
+
   // ---- Turn report: king's attack, then upkeep ----
   function showReport() {
     const S = G.state, rep = S.turnReport; if (!rep) return;
@@ -730,6 +787,7 @@
   $("btn-menu-title").onclick = () => { overlay("modal-menu", false); title(); };
   $("btn-menu-restart").onclick = () => { overlay("modal-menu", false); confirmBox("Start over?", "This erases the current game on this device.", () => { G.clearSave(); intro(); }); };
   $("btn-over-new").onclick = () => { overlay("modal-over", false); G.clearSave(); intro(); };
+  $("btn-over-title").onclick = () => { overlay("modal-over", false); G.clearSave(); title(); };
 
   title();
 })();

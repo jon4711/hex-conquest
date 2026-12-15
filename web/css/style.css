@@ -309,3 +309,21 @@ h1 { font-size: 132px; margin: 0; letter-spacing: 4px; color: var(--gold); text-
 .ap-row .label { width: 190px; white-space: nowrap; }
 .tile-panel .small-note { font-size: 20px; margin-top: 6px; }
 .btn-row.unit-n #btn-unit-done { margin-left: auto; }
+
+/* ---------- Milestone 6: battles, game over ---------- */
+.badge.attack { background: #7d2620; border-color: #f2c14e; color: #fff; }
+.battle { display: flex; gap: 40px; align-items: center; }
+.bt-left { width: 520px; display: flex; flex-direction: column; align-items: center; gap: 18px; }
+.bt-left img { width: 500px; filter: drop-shadow(0 30px 50px rgba(0,0,0,.7)); }
+.bt-troops { font-size: 30px; display: flex; align-items: center; gap: 12px; }
+.tpips { display: inline-flex; gap: 8px; }
+.tpips i { width: 34px; height: 34px; border-radius: 8px; border: 3px solid #a07a20; background: #1a1308; display: inline-block; }
+.tpips i.on { background: #f2c14e; border-color: #fff3c4; box-shadow: 0 0 10px rgba(242,193,78,.6); }
+.bt-panel { width: 1080px; background: var(--panel); border: 3px solid var(--gold); border-radius: 24px; padding: 30px 40px; font-size: 26px; }
+.bt-panel h2 { margin: 0 0 8px; font-size: 46px; color: var(--gold); }
+.bt-sub { font-size: 24px; margin: 0 0 12px; color: #e8d9b0; }
+.bt-panel .gains { font-size: 22px; }
+.over { text-align: center; }
+.over-art { width: 260px; max-height: 300px; object-fit: contain; display: block; margin: 0 auto 10px; }
+.over.won h2 { color: #9ee29a; }
+.over.lost .over-art { border-radius: 16px; filter: grayscale(.7); }

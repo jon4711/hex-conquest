@@ -1,4 +1,4 @@
-/* Hex Conquest — Milestone 1–2 data. Rules values live here so they can be tuned without touching game code. */
+/* Hex Conquest — Milestone 1–3 data. Rules values live here so they can be tuned without touching game code. */
 window.HCData = (function () {
   const TERRAIN = {
     forest:   { name: "Forest",           img: "assets/tiles/forest.webp",   rough: true,  defBonus: 1, resource: ["lumber"],        resLabel: "Lumber" },
@@ -46,8 +46,9 @@ window.HCData = (function () {
       portrait: "assets/heroes/brynn-ashmantle.webp",
       stats: { might: 2, wits: 1, endurance: 1, leadership: 1 },
       weaponMight: 1, // Warriors start with the +1 Might weapon (5-gold tier)
+      discount: { weapon: 1, armor: 1 }, // Smith twist: weapons and armor cost 1 gold less
       classAbility: "Warrior: starts with the +1 Might weapon. Wins combat ties.",
-      twist: "Smith: weapons and armor cost 1 gold less. (Shop arrives in Milestone 3.)"
+      twist: "Smith: weapons and armor cost 1 gold less in the town shop."
     }
   };
 
@@ -72,8 +73,44 @@ window.HCData = (function () {
     homeGold: 1, foodDropPerTurn: 1, hungerDamage: 1, hungerStacks: true,   // Food 0 and Water 0 each cost 1 Health per upkeep
     restFatigue: 2, restAP: 1,
     kingAttackBonus: 3, emptyDefense: 4, ringTroops: 4, refillEveryTurns: 2, // king rolls 1d6+3; empty tile defends 4; ring refills every 2 turns
-    heroAloneLosesHealth: true, herbHeal: 2
+    heroAloneLosesHealth: true, herbHeal: 2,
+    // Milestone 3: the town shop (all prices in whole gold, straight from the rulebook)
+    structureDefense: 2,                                   // any tile with a structure (home town, town, campsite) is +2 harder to take
+    shop: { water: 1, food: 1, herbs: 2, inn: 2, soldier: 3, hirePerTownPerTurn: 2, sellOldGear: 1, marketSell: 1, marketGemSell: 3, marketBuy: 2 }
   };
 
-  return { TERRAIN, RES_LABEL, HOME, buildBoard, HEROES, MISSIONS, RULES };
+  // Player colours (rulebook: red, white, blue, black, green, purple). hex = flag/border colour, glow = border stroke, halo = border glow.
+  const COLORS = {
+    red:    { name: "Red",    hex: "#e0383e", glow: "#e0383e", halo: "#e0383e", ink: "#ffffff" },
+    white:  { name: "White",  hex: "#f2f2f2", glow: "#f2f2f2", halo: "#f2f2f2", ink: "#1c1c22" },
+    blue:   { name: "Blue",   hex: "#3b78e7", glow: "#3b78e7", halo: "#3b78e7", ink: "#ffffff" },
+    black:  { name: "Black",  hex: "#2a2a33", glow: "#15151a", halo: "#a9aec6", ink: "#ffffff" },
+    green:  { name: "Green",  hex: "#2fa84f", glow: "#2fa84f", halo: "#2fa84f", ink: "#ffffff" },
+    purple: { name: "Purple", hex: "#8a4fd0", glow: "#8a4fd0", halo: "#8a4fd0", ink: "#ffffff" }
+  };
+
+  // Gear: two tiers per slot (5 gold, 10 gold). Trinkets are +Wits or +Leadership.
+  const GEAR = {
+    weapon:  [{ n: 1, price: 5, label: "+1 Might" }, { n: 2, price: 10, label: "+2 Might" }],
+    armor:   [{ n: 1, price: 5, label: "Blocks 1 loss" }, { n: 2, price: 10, label: "Blocks 2 losses" }],
+    trinket: [{ kind: "wits", n: 1, price: 5, label: "+1 Wits" }, { kind: "leadership", n: 1, price: 5, label: "+1 Leadership" },
+              { kind: "wits", n: 2, price: 10, label: "+2 Wits" }, { kind: "leadership", n: 2, price: 10, label: "+2 Leadership" }]
+  };
+  const SLOT_LABEL = { weapon: "Weapon", armor: "Armor", trinket: "Trinket" };
+
+  // Structures (Milestone 3). The home town plus 2 more towns and 3 campsites start as yours with no mission.
+  // Pre-laid for now (the player placing them is Milestone 8): unowned, not ring 1, not Ruins, not water, spread around the board.
+  const STRUCTURES = { "-2,3": "town", "-3,1": "town", "-1,3": "camp", "3,0": "camp", "2,-3": "camp" };
+  const STRUCT = {
+    home: { name: "Home Town", short: "Home Town", art: "assets/buildings/home-town.webp", w: 359, h: 338, show: 156 },
+    town: { name: "Town",      short: "Town",      art: "assets/buildings/town.webp",      w: 358, h: 232, show: 128 },
+    camp: { name: "Campsite",  short: "Camp",      art: "assets/buildings/campsite.webp",  w: 355, h: 284, show: 122 }
+  };
+  // Other building pieces (used from Milestone 5 on, plus the soldiers piece for stationed soldiers).
+  const PIECES = {
+    soldiers:   { art: "assets/buildings/soldiers.webp",   w: 358, h: 245, show: 86 },
+    unexplored: { art: "assets/buildings/unexplored.webp", w: 357, h: 327, show: 100 }
+  };
+
+  return { TERRAIN, RES_LABEL, HOME, buildBoard, HEROES, MISSIONS, RULES, COLORS, GEAR, SLOT_LABEL, STRUCTURES, STRUCT, PIECES };
 })();

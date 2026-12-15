@@ -16,7 +16,7 @@
     <div class="title-wrap">
       <img class="title-fortress" src="assets/tiles/fortress.webp" alt="">
       <h1>Hex Conquest</h1>
-      <p class="subtitle">Milestone 2 · A full solo turn loop</p>
+      <p class="subtitle">Milestone 3 · Towns, camps and the shop</p>
       <div class="menu">
         <button id="btn-continue" class="big hidden">Continue</button>
         <button id="btn-new" class="big primary">New Game</button>
@@ -36,6 +36,7 @@
         <div id="intro-stats" class="stat-grid"></div>
         <p id="intro-ability" class="small"></p>
         <p id="intro-twist" class="small muted"></p>
+        <div class="colorrow"><span class="eyebrow">Your colour</span><div id="color-pick" class="swatches"></div><span id="color-name" class="cname"></span></div>
         <p class="small">Leave your home town, step onto unclaimed land, and beat its mission to claim it. Each turn you have <b>4 action points</b>. Moving costs Water.</p>
         <div class="row"><button id="btn-begin" class="big primary">Begin</button><button id="btn-intro-back" class="big ghost">Back</button></div>
       </div>
@@ -101,6 +102,27 @@
     </div>
   </div>
 
+  <!-- Shop (towns and campsites) -->
+  <div id="modal-shop" class="overlay hidden">
+    <div class="panel shop">
+      <div class="shop-head">
+        <div id="shop-art" class="shop-art"></div>
+        <div class="shop-title"><h2 id="shop-title"></h2><div id="shop-sub" class="muted"></div></div>
+        <div id="shop-gold" class="gold-chip"></div>
+      </div>
+      <div id="shop-cols" class="shop-cols"></div>
+      <div id="shop-msg" class="shop-msg"></div>
+      <div class="row"><button id="btn-shop-close" class="big primary">Leave the shop</button></div>
+    </div>
+  </div>
+  <div id="modal-sell" class="overlay hidden" style="z-index:2100">
+    <div class="panel narrow">
+      <h2>Replace your gear?</h2>
+      <p id="sell-text"></p>
+      <div class="row"><button id="btn-sell-old" class="big primary">Sell the old one (+1 gold)</button><button id="btn-discard-old" class="big">Discard it</button><button id="btn-sell-cancel" class="big ghost">Cancel</button></div>
+    </div>
+  </div>
+
   <!-- Turn report: king's attack + upkeep -->
   <div id="modal-report" class="overlay hidden">
     <div class="panel report">
@@ -116,7 +138,7 @@
   <!-- Help -->
   <div id="modal-help" class="overlay hidden">
     <div class="panel help">
-      <h2>How to Play (Milestone 2)</h2>
+      <h2>How to Play (Milestone 3)</h2>
       <ul>
         <li>Tap a glowing tile next to your hero to move there. The badge shows the AP it costs.</li>
         <li>Unowned land costs <b>1 AP</b>. Forest, Hills, Mountain and Swamp cost <b>+1 AP</b> and add 1 Fatigue.</li>
@@ -126,7 +148,9 @@
         <li>Entering unowned land draws a mission. Fighting costs <b>2 AP</b>: roll 2d6 + Might and get 7 or more to claim the tile.</li>
         <li>At 4+ Fatigue you take −1 on rolls. At full Fatigue you can’t move or fight.</li>
         <li><b>End Turn</b>: the king’s ring attacks your tiles next to it, then upkeep runs: every tile you own produces 1 resource, your home town pays 1 gold, and Food drops by 1. At 0 Food or 0 Water you lose 1 Health each upkeep.</li>
-        <li><b>Rest</b> at your home town (1 AP): Water and Food back to full, −2 Fatigue.</li>
+        <li><b>Rest</b> at your home town, a town or a campsite (1 AP): Water and Food back to full, −2 Fatigue.</li>
+        <li>You start with a home town, 2 more towns and 3 campsites (look for the flag in your colour). They are yours from the start and have no mission. Any tile with a building is +2 harder for the king to take.</li>
+        <li><b>Towns</b> have a shop (free, 0 AP): water, food, herbs, the inn (2 gold: uses your rest, clears all Fatigue), soldiers (3 gold, up to 2 per town per turn), gear in two tiers, and a market. <b>Campsites</b> sell only water and food.</li>
         <li>The game saves on this device after every action.</li>
       </ul>
       <div class="row"><button id="btn-help-close" class="big primary">Got it</button></div>
@@ -166,6 +190,7 @@
 
 </div>
 </div>
+<script src="js/flagdata.js"></script>
 <script src="js/data.js"></script>
 <script src="js/game.js"></script>
 <script src="js/ui.js"></script>

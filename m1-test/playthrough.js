@@ -1,5 +1,7 @@
 const { chromium } = require('playwright-core');
 const SHOTS = '/workspace/hex-conquest/screenshots-m2/';
+const SHOTS3 = '/workspace/hex-conquest/screenshots-m3/';
+require('fs').mkdirSync(SHOTS3, { recursive: true });
 const URL = 'http://127.0.0.1:8765/';
 (async () => {
   const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
@@ -13,10 +15,14 @@ const URL = 'http://127.0.0.1:8765/';
   const force = arr => p.evaluate(a => HCGame._forceDice(a), arr);
   const endTurn = async (confirm) => { await p.click('#btn-end'); if (confirm) await p.click('#btn-confirm-yes'); await p.waitForTimeout(250); };
   const begin = async () => { await p.click('#btn-begin-turn'); await p.waitForTimeout(250); };
+  // The M1/M2 checks below were written for a board where only the home town is yours. Milestone 3 starts you with 2 more towns and
+  // 3 campsites (they produce every upkeep), so those legacy checks first strip the five extra structures ("baseline board").
+  // The real Milestone 3 start is tested separately in GAME 3.
+  const strip = async () => { await p.evaluate(() => { const S = HCGame.state; Object.keys(S.tiles).forEach(k => { const t = S.tiles[k]; if (t.s && t.s !== 'home') { t.s = null; t.owner = null; } }); HCGame.save(); }); await p.reload(); await p.waitForTimeout(300); await p.click('#btn-continue'); await p.waitForTimeout(500); };
   const fresh = async () => { await p.goto(URL); await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForTimeout(300); await p.click('#btn-new'); await p.click('#btn-begin'); await p.waitForTimeout(500); };
 
   // ================= GAME 1: several full turns =================
-  await fresh();
+  await fresh(); await strip();
   let s = await st();
   check('start: turn 1, 4 AP, 7 Water, 7 Food, 3 gold', s.turn === 1 && s.ap === 4 && s.water === 7 && s.food === 7 && s.gold === 3);
   // T1: a failed goat fight on the neighbouring plains, then back home with the last AP
@@ -103,7 +109,7 @@ const URL = 'http://127.0.0.1:8765/';
   check('a dead game is not offered as Continue', await p.evaluate(() => !HCGame.hasSave()));
 
   // ================= GAME 2: choices, soldiers, king vs guards, refill =================
-  await p.reload(); await p.waitForTimeout(300); await p.click('#btn-new'); await p.click('#btn-begin'); await p.waitForTimeout(500);
+  await p.reload(); await p.waitForTimeout(300); await p.click('#btn-new'); await p.click('#btn-begin'); await p.waitForTimeout(500); await strip();
   const setup = await p.evaluate(() => {
     const S = HCGame.state, T = S.tiles, out = {};
     const quiet = t => T[t].owner === null && T[t].ring >= 3 && HCGame.defenseInfo(t).attackers === 0;
@@ -132,6 +138,7 @@ const URL = 'http://127.0.0.1:8765/';
   const st2 = await p.evaluate(k => ({ hillsSoldiers: HCGame.state.tiles[k].soldiers, guard: HCGame.state.tiles['0,2'].soldiers }), setup.hills);
   check('picked Ore and Gems', s.stock.ore === 1 && s.stock.gems === 1, s);
   check('hero kept 4 soldiers; hills stationed 1; guard lost 1', s.soldiers === 4 && st2.hillsSoldiers === 1 && st2.guard === 0, [s, st2]);
+  check('stationed soldiers show the soldiers piece with a count on the Hills tile', await p.evaluate(k => { const e = document.getElementById('soldiers-' + k); return !!e && e.querySelector('.count').textContent === '1' && getComputedStyle(e).display !== 'none'; }, setup.hills));
   // next turn: previous picks are remembered; ring refill happens when turn 3 begins
   await endTurn(true);
   check('pick buttons remember the last choice', await p.evaluate(() => [...document.querySelectorAll('#rep-upkeep button.sel')].map(b => b.dataset.opt).sort().join()) === 'gems,ore');
@@ -155,7 +162,8 @@ const URL = 'http://127.0.0.1:8765/';
   check('M1-format save is offered as Continue', await p.isVisible('#btn-continue'));
   await p.click('#btn-continue'); await p.waitForTimeout(500);
   const mig = await p.evaluate(() => ({ v: HCGame.state.v, soldiers: HCGame.state.tiles['0,3'].soldiers, troops: HCGame.state.tiles['0,1'].troops, pend: HCGame.state.pendingUpkeep.length }));
-  check('M1 save migrated to v2', mig.v === 2 && mig.soldiers === 0 && mig.troops === 4 && mig.pend === 0, mig);
+  const mig3 = await p.evaluate(() => { const S = HCGame.state; return { color: S.color, town: S.tiles['-2,3'].s, camp: S.tiles['3,0'].s, own: S.tiles['-2,3'].owner, weapon: S.hero.gear.weapon && S.hero.gear.weapon.n }; });
+  check('M1 save migrated all the way to v3 (colour, structures, gear)', mig.v === 3 && mig.soldiers === 0 && mig.troops === 4 && mig.pend === 0 && mig3.color === 'red' && mig3.town === 'town' && mig3.camp === 'camp' && mig3.own === 'player' && mig3.weapon === 1, [mig, mig3]);
   await endTurn(true); await begin();
   check('migrated game plays on', (await st()).turn >= 3);
   // reload while the report is open reopens it
@@ -167,6 +175,179 @@ const URL = 'http://127.0.0.1:8765/';
   await p.evaluate(() => localStorage.setItem('hexconquest.save.v1', '{"v":99}'));
   await p.reload(); await p.waitForTimeout(300);
   check('unknown save is ignored, game starts fresh cleanly', await p.isHidden('#btn-continue'));
+  // ================= GAME 3: Milestone 3 — towns, camps, the shop, player colours, structure art =================
+  const newGameColor = async c => { await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForTimeout(250); await p.click('#btn-new'); await p.click('#pick-' + c); await p.click('#btn-begin'); await p.waitForTimeout(600); };
+  const flagAvg = () => p.evaluate(async () => {
+    const img = document.getElementById('piece-0,3').querySelector('img.flag');
+    if (!img.complete) await new Promise(r => { img.onload = r; });
+    const cv = document.createElement('canvas'); cv.width = img.naturalWidth; cv.height = img.naturalHeight;
+    const cx = cv.getContext('2d'); cx.drawImage(img, 0, 0); const d = cx.getImageData(0, 0, cv.width, cv.height).data;
+    let r = 0, g = 0, b = 0, n = 0;
+    for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200) { r += d[i]; g += d[i + 1]; b += d[i + 2]; n++; }
+    return { r: Math.round(r / n), g: Math.round(g / n), b: Math.round(b / n), n, w: img.getBoundingClientRect().width };
+  });
+  const shopOpen = async () => { await p.click('#btn-shop'); await p.waitForTimeout(200); };
+  const shopClose = async () => { await p.click('#btn-shop-close'); await p.waitForTimeout(150); };
+  const buy = async (act, arg) => { await p.click('#shop-cols [data-act="' + act + '"]' + (arg ? '[data-arg="' + arg + '"]' : '')); await p.waitForTimeout(120); };
+  const gate = sel => p.evaluate(s => { const e = document.querySelector(s); return e ? e.disabled : null; }, sel);
+
+  // --- the colour picker on the intro screen, and the flag in each of the six colours ---
+  const COLOR_TESTS = { red: g => g.r > 1.8 * g.g && g.r > 1.8 * g.b, white: g => g.r > 150 && Math.abs(g.r - g.g) < 14 && Math.abs(g.g - g.b) < 14, blue: g => g.b > 1.5 * g.r && g.b > g.g,
+    black: g => g.r < 70 && g.g < 70 && g.b < 70, green: g => g.g > 1.5 * g.r && g.g > 1.5 * g.b, purple: g => g.r > 1.4 * g.g && g.b > 1.4 * g.g };
+  for (const c of Object.keys(COLOR_TESTS)) {
+    await newGameColor(c);
+    const av = await flagAvg();
+    check('home-town flag is tinted ' + c + ' (avg rgb ' + av.r + ',' + av.g + ',' + av.b + ')', COLOR_TESTS[c](av) && av.n > 2000, av);
+    check('the chosen colour is saved on the game: ' + c, (await p.evaluate(() => HCGame.state.color)) === c);
+    if (c === 'red') check('flag is big enough to read from the couch (>= 55 px wide on the 1920 stage)', (await p.evaluate(() => { const e = document.querySelector('#piece-0\\,3 img.flag'); return e.offsetWidth; })) >= 55);
+  }
+
+  // --- the starting layout ---
+  await newGameColor('purple');
+  s = await st();
+  const lay = await p.evaluate(() => { const T = HCGame.state.tiles, by = { home: [], town: [], camp: [] }; Object.keys(T).forEach(k => { if (T[k].s) by[T[k].s].push(k); });
+    return { by, bad: Object.keys(T).filter(k => T[k].s && (T[k].ring <= 1 || ['ruins', 'river', 'fortress'].includes(T[k].t) || T[k].owner !== 'player' || T[k].mission)), pieces: document.querySelectorAll('#pieces .struct').length }; });
+  check('layout: 1 home town, 2 towns, 3 campsites; all yours, no mission, none on ring 1 / Ruins / water / fortress', lay.by.home.length === 1 && lay.by.town.length === 2 && lay.by.camp.length === 3 && lay.bad.length === 0 && s.owned === 6, lay);
+  check('a building piece is drawn on each of the 6 structure tiles', lay.pieces === 6, lay);
+  check('Open the shop and Rest buttons at the home town', await p.isVisible('#btn-shop') && await p.isVisible('#btn-rest'));
+
+  // T1: walk to the campsite next door (owned desert: 1 AP, 1 extra Water)
+  await tap('-1,3'); await p.waitForTimeout(600); s = await st();
+  check('moved onto the campsite: 1 AP, 2 Water (desert), no mission opened', s.pos === '-1,3' && s.ap === 3 && s.water === 5 && !(await p.isVisible('#modal-mission')), s);
+  check('camp panel offers the camp shop', /Camp shop/.test(await txt('#btn-shop')) && /Campsite/.test(await txt('#tile-panel')));
+  await p.evaluate(() => { const h = HCGame.state.hero; h.fatigue = 3; h.food = 3; h.gold = 3; HCGame.save(); });
+  await shopOpen();
+  const campRows = await p.evaluate(() => [...document.querySelectorAll('#shop-cols [data-act]')].map(b => b.dataset.act + (b.dataset.arg ? ':' + b.dataset.arg : '')));
+  check('the campsite shop sells only water and food', campRows.sort().join() === 'food,water', campRows);
+  await buy('water'); await buy('food'); s = await st();
+  check('camp: Water refill (1 g) to full, Food ration (+1, 1 g)', s.water === 7 && s.food === 4 && s.gold === 1, s);
+  await shopClose();
+  await p.click('#btn-rest'); s = await st();
+  check('rest at the campsite: 1 AP, Water/Food full, Fatigue 3 → 1', s.ap === 2 && s.water === 7 && s.food === 7 && s.fat === 1, s);
+  await tap('-2,3'); await p.waitForTimeout(500); s = await st();
+  check('walked on to the town (owned plains, 1 AP)', s.pos === '-2,3' && s.ap === 1, s);
+  check('town panel offers the full shop', /Open the shop/.test(await txt('#btn-shop')));
+
+  // --- the town shop, at the town ---
+  await p.evaluate(() => { const h = HCGame.state.hero; h.gold = 40; h.health = 3; h.fatigue = 4; h.water = 2; h.food = 2; h.stock.lumber = 2; h.stock.gems = 1; HCGame.save(); });
+  await shopOpen();
+  const townRows = await p.evaluate(() => [...document.querySelectorAll('#shop-cols [data-act]')].map(b => b.dataset.act));
+  check('town shop sells supplies, inn, soldiers, gear and the market', ['water', 'food', 'herbs', 'inn', 'hire', 'gear', 'sell', 'buy'].every(a => townRows.includes(a)), townRows);
+  const rowPrice = sel => p.evaluate(s => document.querySelector(s + ' .sr-price').textContent, sel);
+  check('prices: water 1, food 1, herbs 2, inn 2, soldier 3', [await rowPrice('[data-act="water"]'), await rowPrice('[data-act="food"]'), await rowPrice('[data-act="herbs"]'), await rowPrice('[data-act="inn"]'), await rowPrice('[data-act="hire"]')].join() === '1 g,1 g,2 g,2 g,3 g');
+  check('gear prices with the Smith twist: weapon 4 / 9, armor 4 / 9; trinkets 5 / 10', (await p.evaluate(() => [...document.querySelectorAll('[data-act="gear"] .sr-price')].map(e => e.textContent.trim()).join())) === '4 g,9 g,4 g,9 g,5 g,5 g,10 g,10 g');
+  await buy('herbs'); s = await st();
+  check('healing herbs: +2 Health for 2 gold', s.hp === 5 && s.gold === 38, s);
+  await buy('food'); await buy('water'); s = await st();
+  check('food ration +1 (1 g) and Water refill to full (1 g)', s.food === 3 && s.water === 7 && s.gold === 36, s);
+  await buy('hire'); await buy('hire'); s = await st();
+  check('hire 2 soldiers at 3 gold each', s.soldiers === 2 && s.gold === 30, s);
+  check('a town hires out at most 2 soldiers per turn', (await gate('[data-act="hire"]')) === true && /hired out 2/.test(await txt('#shop-cols')) , await txt('#shop-cols'));
+  // gear
+  await buy('gear', 'weapon:1');
+  check('replacing gear asks: sell the old one or discard', await p.isVisible('#modal-sell'));
+  await p.click('#btn-sell-old'); await p.waitForTimeout(150); s = await st();
+  const gear1 = await p.evaluate(() => ({ w: HCGame.state.hero.weaponMight, c: HCGame.combatMight() }));
+  check('+2 Might weapon bought for 9 (Smith), old +1 sold for 1: gold 30 → 22', gear1.w === 2 && gear1.c === 4 && s.gold === 22, [gear1, s]);
+  check('a weaker weapon can no longer be bought', (await gate('[data-act="gear"][data-arg="weapon:0"]')) === true);
+  await buy('gear', 'armor:0'); s = await st();
+  check('armor (blocks 1 loss) bought for 4 with no prompt: gold 18', !(await p.isVisible('#modal-sell')) && (await p.evaluate(() => HCGame.state.hero.gear.armor.n)) === 1 && s.gold === 18, s);
+  await buy('gear', 'trinket:1'); s = await st();
+  check('+1 Leadership trinket (5 g) raises the soldier cap 4 → 5', s.gold === 13 && (await p.evaluate(() => HCGame.leadershipCap())) === 5, s);
+  await buy('gear', 'trinket:0');
+  await p.click('#btn-discard-old'); await p.waitForTimeout(150); s = await st();
+  check('swap trinket to +1 Wits and discard the old one (no refund): gold 8, cap back to 4', s.gold === 8 && (await p.evaluate(() => HCGame.leadershipCap())) === 4 && (await p.evaluate(() => HCGame.witsTotal())) === 2, s);
+  // market
+  await buy('sell', 'lumber'); await buy('sell', 'gems'); s = await st();
+  check('market: sell Lumber for 1, Gems for 3', s.gold === 12 && s.stock.lumber === 1 && !s.stock.gems, s);
+  check('market does not sell Gems', (await p.evaluate(() => document.querySelectorAll('[data-act="buy"][data-arg="gems"]').length)) === 0);
+  await buy('buy', 'ore'); s = await st();
+  check('market: buy a resource for 2 gold', s.gold === 10 && s.stock.ore === 1, s);
+  // inn
+  await buy('inn'); s = await st();
+  check('inn: 2 gold, uses the 1 AP rest, Water and Food full, all Fatigue cleared', s.gold === 8 && s.ap === 0 && s.fat === 0 && s.water === 7 && s.food === 7, s);
+  check('inn is disabled without AP', (await gate('[data-act="inn"]')) === true);
+  await p.screenshot({ path: SHOTS3 + '02-town-shop.png' });
+  await shopClose();
+  check('stats panel shows armor, trinket and gold', /Armor blocks 1/.test(await txt('#stats-line')) && /Trinket \+1 Wits/.test(await txt('#stats-line')) && /Gold 8/.test(await txt('#stats-line')), await txt('#stats-line'));
+  check('rest button is disabled with 0 AP', (await gate('#btn-rest')) === true);
+  // hire limit resets next turn; still capped by Leadership
+  await endTurn(false); await begin();
+  await shopOpen();
+  check('hiring resets next turn (0/2) but the party is capped by Leadership', /hired here this turn 0\/2/.test(await txt('#shop-cols')), await txt('#shop-cols'));
+  await p.evaluate(() => { HCGame.state.hero.gold = 30; HCGame.state.hero.soldiers = 3; HCGame.save(); });
+  await shopClose(); await shopOpen();
+  await buy('hire'); s = await st();
+  check('Leadership cap 4: the 4th soldier joins (1 of 2 hired), then hiring stops at the cap', s.soldiers === 4 && /hired here this turn 1\/2/.test(await txt('#shop-cols')) && (await gate('[data-act="hire"]')) === true && /Leadership cap/.test(await txt('#shop-cols')), [s, await txt('#shop-cols')]);
+  await shopClose();
+
+  // --- armor blocks the loss in a fight ---
+  await newGameColor('blue');
+  await p.evaluate(() => { HCGame.state.hero.gear.armor = { n: 1 }; HCGame.save(); });
+  await tap('1,2'); await p.waitForTimeout(700); await force([1, 2]); await p.click('#btn-fight'); await p.waitForTimeout(400);
+  check('failed fight with armor: the loss is blocked (Health stays 6)', /Armor blocked 1 loss/.test(await txt('#m-gains')) && (await st()).hp === 6, await txt('#m-gains'));
+  await p.click('#btn-continue-m');
+
+  // --- a structure is +2 harder for the king to take; armor also blocks the king's hit ---
+  await newGameColor('green');
+  await p.evaluate(() => { const S = HCGame.state; S.tiles['0,2'].owner = 'player'; S.tiles['0,2'].s = 'camp'; HCGame.save(); });
+  const di = await p.evaluate(() => HCGame.defenseInfo('0,2'));
+  check('structure defense: forest +1, camp +2 → bonus 3, flat 7', di.bonus === 3 && di.fixed === 7 && !di.occupied, di);
+  await force([4]); await endTurn(true);
+  check('empty camp on forest: king 4+3 = 7 ties 7, the defender wins', /empty tile: flat 7/.test(await txt('#modal-report')) && /Held\./.test(await txt('#modal-report')), await txt('#modal-report'));
+  await begin();
+  await force([5]); await endTurn(true);
+  check('king 5+3 = 8 beats the flat 7: tile lost, but the camp stays standing there', /Tile lost!/.test(await txt('#modal-report')) && (await p.evaluate(() => HCGame.state.tiles['0,2'].s)) === 'camp' && (await p.evaluate(() => HCGame.state.tiles['0,2'].owner)) === null);
+  await begin();
+  await p.evaluate(() => { const S = HCGame.state; S.tiles['0,2'].owner = 'player'; S.hero.pos = '0,2'; S.hero.gear.armor = { n: 1 }; S.hero.soldiers = 0; HCGame.save(); });
+  await force([6, 1, 1]); await endTurn(true);
+  check('hero alone on the camp: king hits but armor blocks the loss (Health unchanged)', /armor blocked the loss/i.test(await txt('#modal-report')) && /Your armor blocked/.test(await txt('#modal-report')), await txt('#modal-report'));
+  await begin(); check('Health still full after the blocked hit', (await st()).hp === 6);
+
+  // --- production from the pre-placed towns and camps, and persistence ---
+  await newGameColor('purple');
+  await endTurn(true);
+  const repP = await txt('#modal-report');
+  check('report: pick buttons for the two mountains and the desert camp', (await p.evaluate(() => document.querySelectorAll('#rep-upkeep .pickrow').length)) === 3, repP);
+  await begin(); s = await st();
+  check('upkeep: +3 Food (3 plains), +2 stone (2 mountains), +1 gold desert, +1 gold home = gold 5', s.stock.food === 3 && s.stock.stone === 2 && s.gold === 5 && s.owned === 6, s);
+  await p.evaluate(() => { const h = HCGame.state.hero; h.gear.armor = { n: 2 }; HCGame.state.tiles['-3,1'].soldiers = 2; HCGame.save(); });
+  await tap('3,0'); await p.waitForTimeout(250);
+  check('stationed soldiers on a town tile show the soldiers piece with their count', await p.evaluate(() => { const e = document.getElementById('soldiers--3,1'); return !!e && e.querySelector('.count').textContent === '2'; }));
+  await p.evaluate(() => { HCGame.state.hero.pos = '-3,1'; HCGame.save(); }); // for the screenshot only: stand the hero on the west town so the home-town flag is unobstructed
+  await tap('3,0'); await p.waitForTimeout(400);
+  await p.screenshot({ path: SHOTS3 + '01-board-towns-camps-flag.png' });
+  await p.evaluate(() => { HCGame.state.hero.pos = '0,3'; HCGame.save(); });
+  await tap('0,3'); await p.waitForTimeout(300);
+  await p.reload(); await p.waitForTimeout(300); await p.click('#btn-continue'); await p.waitForTimeout(600);
+  const per = await p.evaluate(() => ({ c: HCGame.state.color, armor: HCGame.state.hero.gear.armor.n, weapon: HCGame.state.hero.gear.weapon.n, flag: document.getElementById('piece-0,3').querySelector('img.flag').src.length > 500 }));
+  check('colour, gear and structures survive a reload', per.c === 'purple' && per.armor === 2 && per.weapon === 1 && per.flag, per);
+
+  // --- a Milestone 2 save is upgraded to Milestone 3 ---
+  await p.evaluate(() => {
+    const S = JSON.parse(localStorage.getItem('hexconquest.save.v1')); S.v = 2; delete S.color; delete S.order;
+    Object.values(S.tiles).forEach(t => { delete t.s; delete t.hired; if (['-2,3', '-3,1', '-1,3', '3,0', '2,-3'].includes(t.q + ',' + t.r)) t.owner = null; });
+    delete S.hero.gear; S.hero.weaponMight = 1;
+    localStorage.setItem('hexconquest.save.v1', JSON.stringify(S));
+  });
+  await p.reload(); await p.waitForTimeout(300); await p.click('#btn-continue'); await p.waitForTimeout(600);
+  const m2 = await p.evaluate(() => { const S = HCGame.state; return { v: S.v, color: S.color, town: S.tiles['-2,3'].s, own: S.tiles['-2,3'].owner, home: S.tiles['0,3'].s, w: S.hero.gear.weapon.n, pieces: document.querySelectorAll('#pieces .struct').length }; });
+  check('M2 save upgraded to v3 (red, 6 structures, weapon kept)', m2.v === 3 && m2.color === 'red' && m2.town === 'town' && m2.own === 'player' && m2.home === 'home' && m2.w === 1 && m2.pieces === 6, m2);
+
+  // --- screenshot: the home-town flag in all six colours ---
+  const b2 = await b.newContext({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 2 });
+  const p2 = await b2.newPage();
+  for (const c of Object.keys(COLOR_TESTS)) {
+    await p2.goto(URL); await p2.evaluate(() => localStorage.clear()); await p2.reload(); await p2.waitForTimeout(250);
+    await p2.click('#btn-new'); await p2.click('#pick-' + c); await p2.click('#btn-begin'); await p2.waitForTimeout(600);
+    await p2.evaluate(() => { document.getElementById('hero-token').style.display = 'none'; document.querySelectorAll('.badge,.town-flag,.threat').forEach(e => e.style.display = 'none'); });
+    const bb = await p2.evaluate(() => { const r = document.getElementById('piece-0,3').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; });
+    await p2.screenshot({ path: '/tmp/flag-' + c + '.png', clip: { x: bb.x - 30, y: bb.y - 24, width: bb.w + 60, height: bb.h + 60 } });
+  }
+  await b2.close();
+  require('child_process').execSync("python3 - <<'PY'\nfrom PIL import Image, ImageDraw, ImageFont\nnames=['red','white','blue','black','green','purple']\nims=[Image.open('/tmp/flag-%s.png'%n).convert('RGB') for n in names]\nw,h=ims[0].size\nsheet=Image.new('RGB',(w*3,h*2+0),(20,26,38))\nd=ImageDraw.Draw(sheet)\nf=ImageFont.load_default(size=34)\nfor i,(n,im) in enumerate(zip(names,ims)):\n    sheet.paste(im,((i%3)*w,(i//3)*h)); d.text(((i%3)*w+16,(i//3)*h+12),n.upper(),fill=(255,255,255),font=f,stroke_width=2,stroke_fill=(0,0,0))\nsheet.save('" + SHOTS3 + "03-home-town-flag-six-colours.png')\nPY");
+  console.log('M3 screenshots written to ' + SHOTS3);
+
   await p.setViewportSize({ width: 1280, height: 720 }); await p.waitForTimeout(200);
   console.log('console errors/warnings:', JSON.stringify(errs));
   check('no console errors', errs.length === 0, errs);

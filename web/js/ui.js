@@ -21,6 +21,13 @@
   const FACE = [[-0.226, -0.287], [0.232, -0.287], [0.5, 0.0], [0.258, 0.24], [-0.252, 0.24], [-0.5, 0.0]];
 
   function centre(t) { return { x: BX + t.q * COL, y: BY + (t.r + t.q / 2) * ROW }; }
+  // Outer outline of the tile token's stone base (image pixels of the 420x520 art), used for the ownership light around the base.
+  const BASE = [[113, 247], [309, 247], [419, 366], [312, 519], [110, 519], [0, 366]];
+  function basePts(cx, cy, k) {
+    k = k || 1;
+    const bcx = 210 * SC, bcy = 383 * SC, top = cy - (IMG_H - ANCHOR);
+    return BASE.map(([x, y]) => (cx - TW / 2 + bcx + (x * SC - bcx) * k).toFixed(1) + "," + (top + bcy + (y * SC - bcy) * k).toFixed(1)).join(" ");
+  }
   function facePts(cx, cy, k) { k = k || 0.94; return FACE.map(([x, y]) => (cx + x * TW * k).toFixed(1) + "," + (cy + y * TW * k).toFixed(1)).join(" "); }
 
   let selected = null;
@@ -117,8 +124,8 @@
       el.className = "tile"; el.id = "tile-" + k; el.dataset.key = k;
       el.style.left = (c.x - TW / 2) + "px"; el.style.top = (c.y + ANCHOR - IMG_H) + "px";
       el.style.width = TW + "px"; el.style.height = IMG_H + "px"; el.style.zIndex = 10 + i;
-      el.innerHTML = '<img alt="" src="' + D.TERRAIN[t.t].img + '">' +
-        '<svg width="' + TW + '" height="' + IMG_H + '"><polygon class="glow-wall"/><polygon class="glow"/></svg>';
+      el.innerHTML = '<svg class="under" width="' + TW + '" height="' + IMG_H + '"><polygon class="base-halo"/><polygon class="base-glow"/><polygon class="reach-ring"/></svg>' +
+        '<img alt="" src="' + D.TERRAIN[t.t].img + '">';
       board.appendChild(el);
     });
     const hit = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -161,15 +168,15 @@
     Object.keys(S.tiles).forEach(k => {
       const t = S.tiles[k], el = $("tile-" + k);
       const cx = TW / 2, cy = IMG_H - ANCHOR;
-      const glow = el.querySelector(".glow"), wall = el.querySelector(".glow-wall");
+      const glow = el.querySelector(".base-glow"), haloEl = el.querySelector(".base-halo"), ring = el.querySelector(".reach-ring");
+      const pts = basePts(cx, cy, 1.07);
+      glow.setAttribute("points", pts); haloEl.setAttribute("points", pts); ring.setAttribute("points", pts);
       const color = t.owner === "player" ? pc().glow : t.owner === "king" ? R.kingColor : null;
       const halo = t.owner === "player" ? pc().halo : R.kingColor;
       if (color) {
-        glow.setAttribute("points", facePts(cx, cy, 0.9)); wall.setAttribute("points", facePts(cx, cy - 12, 0.9));
-        glow.style.stroke = color; wall.style.stroke = color;
-        glow.style.filter = wall.style.filter = "drop-shadow(0 0 6px " + halo + ")";
-        glow.style.display = wall.style.display = "";
-      } else { glow.style.display = wall.style.display = "none"; }
+        glow.style.stroke = color; haloEl.style.stroke = halo;
+        glow.style.display = haloEl.style.display = "inline";
+      } else { glow.style.display = haloEl.style.display = "none"; }
     });
     $("stage").style.setProperty("--pc", pc().hex);
     // building pieces on the tiles (they sit on top of the tile like the Kindred Codes nest)
@@ -197,6 +204,7 @@
       }
       if (k === selected) cls += " selected";
       p.setAttribute("class", cls);
+      setReach(k, cls.indexOf(" reach") >= 0);
       if (t.s) { const f = document.createElement("div"); f.className = "town-flag"; f.textContent = D.STRUCT[t.s].short; f.style.left = c.x + "px"; f.style.top = (c.y + 88) + "px"; f.style.borderColor = pc().halo; board.appendChild(f); }
       if (t.mission && t.owner !== "player" && k !== h.pos) { const m = document.createElement("div"); m.className = "mission-mark"; m.textContent = "!"; m.style.left = c.x + "px"; m.style.top = (c.y - 10) + "px"; board.appendChild(m); }
     });
@@ -252,6 +260,14 @@
     sd.innerHTML = '<img alt="" src="' + P.art + '"><span class="count">' + t.soldiers + "</span>";
   }
 
+  // Show the dashed "can move" ring (or the white "looking at" ring) behind the tile art, around the tile's base.
+  function setReach(k, reach) {
+    const el = $("tile-" + k), ring = el.querySelector(".reach-ring"), sel = k === selected;
+    ring.style.display = (reach || sel) ? "inline" : "none";
+    ring.style.stroke = reach ? "#9ff0b0" : "#ffffff";
+    ring.style.strokeDasharray = reach ? "" : "none";
+    ring.style.filter = "drop-shadow(0 0 5px " + (reach ? "#9ff0b0" : "#ffffff") + ")";
+  }
   function shortReason(r) {
     if (/boat/.test(r)) return "Boat needed";
     if (/King/.test(r)) return "King’s land";

@@ -143,3 +143,25 @@ h1 { font-size: 132px; margin: 0; letter-spacing: 4px; color: var(--gold); text-
 .banner { font-size: 64px; font-weight: bold; margin: 20px 0 10px; }
 .banner.win { color: var(--ok); } .banner.lose { color: var(--bad); }
 .gains { font-size: 32px; padding-left: 36px; margin: 0; }
+
+/* Milestone 2 */
+.preview { font-size: 22px; color: var(--muted); }
+.preview.warn { color: var(--bad); font-weight: bold; }
+.chip.use { cursor: pointer; background: #2c3b57; border-color: var(--gold); color: var(--ink); font-family: inherit; min-height: 0; }
+.threat { position: absolute; z-index: 944; transform: translate(-50%, -50%); pointer-events: none; font-size: 22px; font-weight: bold; padding: 2px 10px;
+  border-radius: 10px; background: rgba(40,10,12,.9); border: 2px solid var(--gold); color: var(--gold); white-space: nowrap; }
+.troops { position: absolute; z-index: 944; transform: translate(-50%, -50%); pointer-events: none; font-size: 22px; font-weight: bold; padding: 0 9px;
+  border-radius: 10px; background: rgba(40,28,6,.9); border: 2px solid var(--gold); color: var(--gold); }
+.panel.report { max-width: 1780px; width: 1700px; }
+.rep-cols { display: flex; gap: 40px; }
+.rep-col { flex: 1; min-width: 0; background: var(--bg2); border: 2px solid var(--line); border-radius: 18px; padding: 18px 26px; }
+.rep-col h3 { margin: 0 0 10px; font-size: 38px; color: var(--ink); }
+.rep-list { font-size: 27px; line-height: 1.35; max-height: 560px; overflow: auto; }
+.rep-row { padding: 8px 0; border-bottom: 1px solid var(--line); }
+.rep-row:last-child { border-bottom: 0; }
+.rep-row .math { font-size: 24px; color: var(--muted); }
+.rep-row.held { color: var(--ok); } .rep-row.hit { color: var(--bad); }
+.pickrow { display: flex; gap: 14px; align-items: center; padding: 6px 0; }
+.pickrow button { font-size: 26px; padding: 8px 22px; min-height: 56px; border-radius: 14px; }
+.pickrow button.sel { background: linear-gradient(#b8862b, #8a5f17); border-color: var(--gold); font-weight: bold; }
+.panel.report .row { justify-content: center; }

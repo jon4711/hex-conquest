@@ -1,7 +1,7 @@
-/* Hex Conquest — Milestone 1 rules engine. Whole numbers only. */
+/* Hex Conquest — Milestone 1–2 rules engine. Whole numbers only. */
 window.HCGame = (function () {
   const D = window.HCData, R = D.RULES;
-  const SAVE_KEY = "hexconquest.save.v1";
+  const SAVE_KEY = "hexconquest.save.v1"; // same key as M1; the save itself carries v:2 and M1 saves are migrated on load
   const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, -1], [-1, 1]];
   let S = null;
   const forced = []; // test hook: queued die results
@@ -17,13 +17,13 @@ window.HCGame = (function () {
     const tiles = {};
     Object.keys(board).forEach(k => {
       const b = board[k];
-      tiles[k] = { q: b.q, r: b.r, ring: b.ring, t: b.t, owner: b.ring === 1 ? "king" : null, home: k === D.HOME, mission: null, triedTurn: null };
+      tiles[k] = { q: b.q, r: b.r, ring: b.ring, t: b.t, owner: b.ring === 1 ? "king" : null, home: k === D.HOME, mission: null, triedTurn: null, soldiers: 0, troops: b.ring === 1 ? R.ringTroops : 0 };
     });
     tiles[D.HOME].owner = "player";
     const st = H.stats, end = st.endurance;
     const max = R.gaugeBase + end;
     S = {
-      v: 1, turn: 1, over: null, ownedCredit: 0, pendingChoice: null, lastRoll: null,
+      v: 2, turn: 1, over: null, deathCause: null, ownedCredit: 0, pendingChoice: null, lastRoll: null, turnReport: null, pendingUpkeep: [], pref: {},
       hero: {
         id: H.id, pos: D.HOME, stats: Object.assign({}, st), weaponMight: H.weaponMight || 0,
         water: max, waterMax: max, food: max, foodMax: max, fatigue: 0, fatigueMax: max,
@@ -41,8 +41,16 @@ window.HCGame = (function () {
 
   function log(msg) { S.log.unshift({ turn: S.turn, msg }); if (S.log.length > 40) S.log.length = 40; }
   function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) { /* storage full or blocked */ } }
-  function load() { try { const raw = localStorage.getItem(SAVE_KEY); if (!raw) return null; const s = JSON.parse(raw); if (!s || s.v !== 1) return null; S = s; return S; } catch (e) { return null; } }
-  function hasSave() { try { const s = JSON.parse(localStorage.getItem(SAVE_KEY) || "null"); return !!(s && s.v === 1 && !s.over); } catch (e) { return false; } }
+  function migrate(s) {
+    if (!s || (s.v !== 1 && s.v !== 2) || !s.tiles || !s.hero) return null;
+    if (s.v === 1) { // Milestone 1 save -> Milestone 2
+      Object.keys(s.tiles).forEach(k => { const t = s.tiles[k]; t.soldiers = t.soldiers || 0; t.troops = t.ring === 1 && t.owner === "king" ? R.ringTroops : 0; });
+      s.deathCause = s.over ? "Fell in a fight." : null; s.turnReport = null; s.pendingUpkeep = []; s.pref = {}; s.v = 2;
+    }
+    return s;
+  }
+  function load() { try { const raw = localStorage.getItem(SAVE_KEY); if (!raw) return null; const s = migrate(JSON.parse(raw)); if (!s) return null; S = s; return S; } catch (e) { return null; } }
+  function hasSave() { try { const s = migrate(JSON.parse(localStorage.getItem(SAVE_KEY) || "null")); return !!(s && !s.over); } catch (e) { return false; } }
   function clearSave() { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} }
 
   const hero = () => S.hero;
@@ -52,9 +60,11 @@ window.HCGame = (function () {
   function combatMight() { return S.hero.stats.might + S.hero.weaponMight; }
 
   // What would it cost to move the hero into tile k? Returns {ok, ap, water, reason}
+  function reportOpen() { return !!(S.turnReport && S.turnReport.open); }
   function moveInfo(k) {
     const h = S.hero, t = S.tiles[k], T = D.TERRAIN[t.t];
     if (S.over) return { ok: false, reason: "Game over" };
+    if (reportOpen()) return { ok: false, reason: "Finish the turn report first" };
     if (!isAdjacent(h.pos, k)) return { ok: false, reason: "Not next to you" };
     if (t.t === "fortress") return { ok: false, reason: "The King’s Fortress (Milestone 6)" };
     if (t.owner === "king") return { ok: false, reason: "King’s troops hold it (Milestone 6)" };
@@ -105,9 +115,10 @@ window.HCGame = (function () {
   function attemptInfo() {
     const h = S.hero, t = S.tiles[h.pos];
     if (S.over) return { ok: false, reason: "Game over" };
+    if (reportOpen()) return { ok: false, reason: "Finish the turn report first" };
     if (!t.mission || t.owner === "player") return { ok: false, reason: "No mission here" };
     if (t.triedTurn === S.turn) return { ok: false, reason: "Already tried this turn — try again next turn" };
-    if (exhausted()) return { ok: false, reason: "Too tired — rest first (Milestone 2)" };
+    if (exhausted()) return { ok: false, reason: "Too tired — rest at your home town first" };
     if (h.ap < R.missionAP) return { ok: false, reason: "Needs " + R.missionAP + " AP" };
     return { ok: true };
   }
@@ -141,7 +152,7 @@ window.HCGame = (function () {
       else { h.health = Math.max(0, h.health - M.onFailure.loss); result.losses.push("−1 Health"); }
       h.fatigue = Math.min(h.fatigueMax, h.fatigue + M.onFailure.fatigue); result.losses.push("+1 Fatigue (card)");
       log(M.title + ": rolled " + total + " vs " + M.challenge + " — failed. The tile stays unclaimed.");
-      if (h.health <= 0) { S.over = "dead"; log(D.HEROES[h.id].name + " has fallen. Solo game lost."); }
+      if (h.health <= 0) { S.over = "dead"; S.deathCause = "Brynn fell fighting for " + T.name + "."; log(D.HEROES[h.id].name + " has fallen. Solo game lost."); }
     }
     S.lastRoll = result;
     save();
@@ -165,21 +176,150 @@ window.HCGame = (function () {
     return g;
   }
 
+  // ---------- Milestone 2: the turn loop ----------
+  const cap = (a, max) => Math.min(a, max);
+  function plural(n, w) { return n + " " + w + (n === 1 ? "" : "s"); }
+  function ringTiles() { return Object.keys(S.tiles).sort().filter(k => S.tiles[k].ring === 1 && S.tiles[k].owner === "king"); }
+  function structureBonus(t) { return 0; } // +2 for structures, Watchtower, Fortress arrive with Milestones 3 and 5
+  function terrainDefense(t) { return D.TERRAIN[t.t].defBonus || 0; }
+  function isOccupied(k) { const t = S.tiles[k]; return t.soldiers > 0 || S.hero.pos === k; }
+  function kingAttackers(k) { return neighbors(k).filter(n => S.tiles[n].ring === 1 && S.tiles[n].owner === "king"); }
+
+  // What the king's ring will do to tile k at the end of the turn
+  function defenseInfo(k) {
+    const t = S.tiles[k], bonus = terrainDefense(t) + structureBonus(t), occupied = isOccupied(k);
+    return { occupied, bonus, attackers: kingAttackers(k).length, fixed: R.emptyDefense + bonus };
+  }
+
+  function kingAttack() {
+    const out = [], h = S.hero;
+    ringTiles().forEach(rk => {
+      const from = S.tiles[rk];
+      neighbors(rk).sort().forEach(k => {
+        const t = S.tiles[k];
+        if (t.owner !== "player") return;               // lost to an earlier attack this turn, or not yours
+        const T = D.TERRAIN[t.t], di = defenseInfo(k);
+        const kd = d6(), kingTotal = kd + R.kingAttackBonus;
+        const a = { from: D.TERRAIN[from.t].name, tile: T.name, key: k, king: { die: kd, bonus: R.kingAttackBonus, total: kingTotal }, bonus: di.bonus, occupied: di.occupied };
+        let defTotal;
+        if (di.occupied) {
+          const x = d6(), y = d6(), pen = (h.pos === k && fatiguePenalty()) ? 1 : 0;
+          defTotal = x + y + di.bonus - pen; a.dice = [x, y]; a.penalty = pen;
+        } else defTotal = di.fixed;
+        a.defense = defTotal;
+        a.kingWins = kingTotal > defTotal;               // ties go to the defender
+        if (!a.kingWins) { a.result = "held"; log("King’s " + a.from + " attacked your " + T.name + ": " + kingTotal + " vs " + defTotal + " — held."); }
+        else if (!di.occupied) { t.owner = null; a.result = "lost"; log("King’s " + a.from + " took your undefended " + T.name + " (" + kingTotal + " vs " + defTotal + ")."); }
+        else if (t.soldiers > 0) { t.soldiers -= 1; a.result = "soldier"; log("King’s " + a.from + " beat your guard on the " + T.name + ": −1 soldier (" + kingTotal + " vs " + defTotal + ")."); }
+        else if (h.pos === k && h.soldiers > 0) { h.soldiers -= 1; a.result = "soldier"; log("King’s " + a.from + " beat you on the " + T.name + ": −1 soldier (" + kingTotal + " vs " + defTotal + ")."); }
+        else if (R.heroAloneLosesHealth) {
+          h.health = Math.max(0, h.health - 1); a.result = "health"; log("King’s " + a.from + " beat you on the " + T.name + ": −1 Health (" + kingTotal + " vs " + defTotal + ").");
+          if (h.health <= 0) { S.over = "dead"; S.deathCause = "Cut down by the king’s troops on the " + T.name + "."; log("Brynn has fallen. Solo game lost."); }
+        } else { a.result = "held"; }
+        out.push(a);
+      });
+    });
+    return out;
+  }
+
+  function upkeepPreview() {
+    const h = S.hero, foodAfter = Math.max(0, h.food - R.foodDropPerTurn);
+    const loss = (foodAfter === 0 ? R.hungerDamage : 0) + (h.water === 0 ? (R.hungerStacks || foodAfter !== 0 ? R.hungerDamage : 0) : 0);
+    return { foodAfter, healthLoss: loss };
+  }
+
+  function upkeep(rep) {
+    const h = S.hero, up = { production: [], choices: [], gold: 0, foodFrom: h.food, foodTo: 0, hunger: [], refill: false };
+    Object.keys(S.tiles).sort().forEach(k => {
+      const t = S.tiles[k]; if (t.owner !== "player") return;
+      const T = D.TERRAIN[t.t], res = T.resource;
+      if (res.length === 0) return;
+      if (res[0] === "soldier") {
+        if (h.soldiers < leadershipCap()) { h.soldiers += 1; up.production.push(T.name + ": +1 soldier (joins you)"); }
+        else { t.soldiers += 1; up.production.push(T.name + ": +1 soldier (stationed there — you are at your Leadership cap)"); }
+      } else if (res.length === 1) { up.production.push(T.name + ": " + gainResource(res[0]).replace(" (stockpile, from the tile)", "")); }
+      else { const pick = S.pref[k] && res.includes(S.pref[k]) ? S.pref[k] : res[0]; S.pendingUpkeep.push({ tile: k, name: T.name, options: res.slice(), pick }); }
+    });
+    if (S.tiles[D.HOME].owner === "player") { h.gold += R.homeGold; up.gold = R.homeGold; }
+    h.food = Math.max(0, h.food - R.foodDropPerTurn); up.foodTo = h.food;
+    if (h.food === 0) { h.health = Math.max(0, h.health - R.hungerDamage); up.hunger.push("Food is at 0: −" + R.hungerDamage + " Health"); }
+    if (h.water === 0 && (R.hungerStacks || h.food !== 0)) { h.health = Math.max(0, h.health - R.hungerDamage); up.hunger.push("Water is at 0: −" + R.hungerDamage + " Health"); }
+    if (S.turn > 1 && (S.turn - 1) % R.refillEveryTurns === 0) {
+      ringTiles().forEach(k => { S.tiles[k].troops = R.ringTroops; }); up.refill = true;
+    }
+    if (h.health <= 0) { S.over = "dead"; S.deathCause = h.food === 0 && h.water === 0 ? "Died of hunger and thirst." : h.food === 0 ? "Died of hunger." : "Died of thirst."; log("Brynn has died. Solo game lost."); }
+    return up;
+  }
+
   function endTurn() {
-    if (S.over) return;
-    if (S.pendingChoice) return;
-    S.turn += 1;
-    S.hero.ap = S.hero.apMax;
-    S.ownedCredit = 0;
-    log("Turn " + S.turn + " begins. (Upkeep, resting and the king’s attack arrive in Milestone 2.)");
+    if (S.over || S.pendingChoice || reportOpen()) return null;
+    const ended = S.turn;
+    const attacks = kingAttack();
+    const report = { turn: ended + 1, ended, attacks, upkeep: null, open: true };
+    if (!S.over) {
+      S.turn += 1; S.hero.ap = S.hero.apMax; S.ownedCredit = 0; S.lastRoll = null;
+      log("Turn " + S.turn + " begins.");
+      report.upkeep = upkeep();
+    }
+    S.turnReport = report;
     save();
+    return report;
+  }
+
+  function setPick(k, res) { const p = S.pendingUpkeep.find(x => x.tile === k); if (p && p.options.includes(res)) { p.pick = res; save(); } }
+  // Player confirms the report: apply their choices for two-resource tiles, then play begins.
+  function beginTurn() {
+    if (!reportOpen()) return;
+    if (!S.over) {
+      S.pendingUpkeep.forEach(p => { S.pref[p.tile] = p.pick; const g2 = gainResource(p.pick).replace(" (stockpile, from the tile)", ""); S.turnReport.upkeep.production.push(p.name + ": " + g2); });
+    }
+    S.pendingUpkeep = [];
+    S.turnReport.open = false;
+    save();
+  }
+
+  // Rest: 1 AP at a town (the home town for now). Free rest: Water and Food to full, −2 Fatigue.
+  function restInfo() {
+    const h = S.hero, t = S.tiles[h.pos];
+    if (S.over) return { ok: false, reason: "Game over" };
+    if (reportOpen()) return { ok: false, reason: "Finish the turn report first" };
+    if (!(t.home && t.owner === "player")) return { ok: false, reason: "You can only rest at a town (your home town for now)" };
+    if (h.ap < R.restAP) return { ok: false, reason: "Resting needs " + R.restAP + " AP" };
+    return { ok: true };
+  }
+  function rest() {
+    const i = restInfo(); if (!i.ok) return { ok: false, reason: i.reason };
+    const h = S.hero, before = { water: h.water, food: h.food, fatigue: h.fatigue };
+    h.ap -= R.restAP; S.ownedCredit = 0;
+    h.water = h.waterMax; h.food = h.foodMax; h.fatigue = Math.max(0, h.fatigue - R.restFatigue);
+    log("Rested at the home town: Water " + before.water + "→" + h.water + ", Food " + before.food + "→" + h.food + ", Fatigue " + before.fatigue + "→" + h.fatigue + ".");
+    save();
+    return { ok: true, before };
+  }
+
+  // Use stockpiled supplies (free). 1 Food = +1 Food, 1 Water = +1 Water, 1 Herbs = +2 Health.
+  function useInfo(r) {
+    const h = S.hero;
+    if (S.over || reportOpen()) return { ok: false };
+    if (r === "food") return { ok: h.stock.food > 0 && h.food < h.foodMax };
+    if (r === "water") return { ok: h.stock.water > 0 && h.water < h.waterMax };
+    if (r === "herbs") return { ok: h.stock.herbs > 0 && h.health < h.healthMax };
+    return { ok: false };
+  }
+  function use(r) {
+    if (!useInfo(r).ok) return false;
+    const h = S.hero;
+    if (r === "food") { h.stock.food -= 1; h.food += 1; log("Ate 1 Food from the stockpile: +1 Food."); }
+    if (r === "water") { h.stock.water -= 1; h.water += 1; log("Drank 1 Water from the stockpile: +1 Water."); }
+    if (r === "herbs") { h.stock.herbs -= 1; h.health = Math.min(h.healthMax, h.health + R.herbHeal); log("Used 1 Herbs: +" + R.herbHeal + " Health."); }
+    save(); return true;
   }
 
   function ownedCount() { return Object.values(S.tiles).filter(t => t.owner === "player").length; }
 
   return {
     newGame, load, save, hasSave, clearSave, get state() { return S; }, hero, neighbors, isAdjacent,
-    moveInfo, move, attemptInfo, attempt, chooseResource, endTurn, combatMight, leadershipCap, fatiguePenalty, exhausted, ownedCount,
+    moveInfo, move, attemptInfo, attempt, chooseResource, endTurn, beginTurn, setPick, restInfo, rest, useInfo, use, defenseInfo, upkeepPreview, reportOpen, combatMight, leadershipCap, fatiguePenalty, exhausted, ownedCount,
     _forceDice(arr) { forced.push.apply(forced, arr); }
   };
 })();

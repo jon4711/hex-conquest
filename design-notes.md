@@ -173,3 +173,21 @@ Contact sheets (labeled grids matching the existing heroes/tiles sheets):
   8. End Turn only refills AP. Upkeep (Food drop, production), resting, Health loss at 0 Water/Food, and the king's attack are Milestone 2.
   9. Swamp entry runs the Endurance check vs 7 (2d6 + Endurance).
 - Pulled forward lightly: a Continue button on the title screen for the auto-save (the plan's section 3 says games auto-save; full resume and custom heroes stay in Milestone 7).
+
+## 2026-12-15 — Milestone 2 built (a full solo turn loop)
+- Added to /workspace/hex-conquest/web: End Turn now runs the king's attack, then upkeep, and shows both on a turn report (the player confirms it to begin the next turn). Rest at the home town (1 AP). Hunger/thirst damage. Threat markers (sword badge) on owned tiles next to the ring, and a troop count on ring tiles. Not deployed.
+- Save format is now v2 (same localStorage key). M1 saves are migrated on load; unknown versions are ignored and the game starts fresh.
+- Rulings made for M2 (change any of these):
+  1. Order inside one turn change: End Turn -> king's attack -> turn counter +1, AP refill, upkeep. Turn 1 has no upkeep (the game starts with full gauges), so the first Food drop and home gold come after the first End Turn.
+  2. Upkeep order: tile production, home-town gold, Food drop, then Health loss. The Food check happens after the drop, so going from Food 1 to 0 hurts the same upkeep.
+  3. Food at 0 and Water at 0 each cost 1 Health per upkeep and they stack (2 Health if both). The rulebook's gauge entries say each separately; the movement summary says "Food or Water". Flag in data.js: hungerStacks.
+  4. The home town is a plains tile, so it produces 1 Food as well as its 1 gold.
+  5. Two-resource tiles (Mountain: stone or ore, Desert: gold or gems) ask each upkeep; the last pick is remembered as the default. Terrain resources go to the stockpile, Desert gold goes to Gold, Hills give 1 soldier.
+  6. A Hills soldier joins the hero if he is under his Leadership cap (3 + Leadership), otherwise he is stationed on that Hills tile.
+  7. King's attack: each ring tile the king holds attacks each adjacent tile you own, one roll each. Attack = 1d6+3. Defense = 2d6 + terrain bonus (+1 Forest, Hills, Mountain) if the hero or any soldiers are on the tile; otherwise a flat 4 + terrain bonus. TIES GO TO THE DEFENDER (matches the PvP combat rule). So an empty tile with no bonus falls on 2 or better (5 in 6).
+  8. If the king wins: an empty tile is lost; a tile with stationed soldiers loses 1 of them; a tile where the hero stands loses 1 soldier from his army; a hero standing alone loses 1 Health (extends "soldiers before Health"; flag in data.js: heroAloneLosesHealth). If Health hits 0 the solo game is lost.
+  9. The hero's Fatigue penalty (-1 at 4 or more) applies to his 2d6 when he is the defender.
+  10. Resting needs 1 AP and the home town (towns/camps arrive in Milestone 3). Resting at full Fatigue is allowed; it is the only way to get Fatigue down. Fatigue does not recover by itself. Consequence: at full Fatigue away from home the hero cannot move at all until Milestone 3 camps/towns exist.
+  11. Stockpile use (added so produced goods are not dead weight until the Milestone 3 shop): 1 Food = +1 Food, 1 Water = +1 Water, 1 Herbs = +2 Health (the shop's healing herb value), all free. Nothing else heals Health yet.
+  12. The ring's troop count (4 per tile) is tracked and refilled to 4 at the start of every second turn, as written. It has no effect yet because ring tiles cannot be attacked until Milestone 6.
+- Not built (later): towns/camps/shop/inn (M3), the mission deck and fights in rounds (M4), buildings and soldier units (M5), attacking the ring and king, winning (M6).

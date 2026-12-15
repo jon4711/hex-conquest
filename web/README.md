@@ -1,4 +1,4 @@
-# Hex Conquest — web app (Milestone 1)
+# Hex Conquest — web app (Milestone 2)
 
 Plain static HTML/JS/CSS. No build step, no backend. Saves live in this browser's localStorage (key `hexconquest.save.v1`).
 
@@ -18,4 +18,4 @@ Opening index.html directly from disk also works (no ES modules are used).
 - tools/prep_art.py  regenerates assets/ from /workspace/hex-conquest/art and the Kindred Codes tiles
 
 ## Tests
-Headless playthrough: /workspace/hex-conquest/m1-test/playthrough.js (Playwright + system Chrome; serve on :8765 first).
+Headless playthrough (M1+M2 turn loop, 5 screens): /workspace/hex-conquest/m1-test/playthrough.js (Playwright + system Chrome; serve on :8765 first).

@@ -16,7 +16,7 @@
     <div class="title-wrap">
       <img class="title-fortress" src="assets/tiles/fortress.webp" alt="">
       <h1>Hex Conquest</h1>
-      <p class="subtitle">Milestone 1 · The first playable turn</p>
+      <p class="subtitle">Milestone 2 · A full solo turn loop</p>
       <div class="menu">
         <button id="btn-continue" class="big hidden">Continue</button>
         <button id="btn-new" class="big primary">New Game</button>
@@ -61,6 +61,7 @@
       <div class="ap-row"><span class="label">Action points</span><div id="ap-pips" class="pips"></div></div>
       <div id="gauges"></div>
       <div id="stats-line" class="stats-line"></div>
+      <div id="preview" class="preview"></div>
       <div id="stock" class="stock"></div>
       <div id="tile-panel" class="tile-panel"></div>
       <div class="side-buttons">
@@ -100,10 +101,22 @@
     </div>
   </div>
 
+  <!-- Turn report: king's attack + upkeep -->
+  <div id="modal-report" class="overlay hidden">
+    <div class="panel report">
+      <h2 id="rep-title"></h2>
+      <div class="rep-cols">
+        <div class="rep-col" id="rep-king"><h3>The king’s attack</h3><div id="rep-attacks" class="rep-list"></div></div>
+        <div class="rep-col" id="rep-up"><h3>Upkeep</h3><div id="rep-upkeep" class="rep-list"></div></div>
+      </div>
+      <div class="row"><button id="btn-begin-turn" class="big primary">Begin turn</button></div>
+    </div>
+  </div>
+
   <!-- Help -->
   <div id="modal-help" class="overlay hidden">
     <div class="panel help">
-      <h2>How to Play (Milestone 1)</h2>
+      <h2>How to Play (Milestone 2)</h2>
       <ul>
         <li>Tap a glowing tile next to your hero to move there. The badge shows the AP it costs.</li>
         <li>Unowned land costs <b>1 AP</b>. Forest, Hills, Mountain and Swamp cost <b>+1 AP</b> and add 1 Fatigue.</li>
@@ -112,6 +125,8 @@
         <li>Lakes and rivers need a boat. The six gold tiles around the fortress belong to the king.</li>
         <li>Entering unowned land draws a mission. Fighting costs <b>2 AP</b>: roll 2d6 + Might and get 7 or more to claim the tile.</li>
         <li>At 4+ Fatigue you take −1 on rolls. At full Fatigue you can’t move or fight.</li>
+        <li><b>End Turn</b>: the king’s ring attacks your tiles next to it, then upkeep runs: every tile you own produces 1 resource, your home town pays 1 gold, and Food drops by 1. At 0 Food or 0 Water you lose 1 Health each upkeep.</li>
+        <li><b>Rest</b> at your home town (1 AP): Water and Food back to full, −2 Fatigue.</li>
         <li>The game saves on this device after every action.</li>
       </ul>
       <div class="row"><button id="btn-help-close" class="big primary">Got it</button></div>
@@ -144,7 +159,7 @@
   <div id="modal-over" class="overlay hidden">
     <div class="panel narrow">
       <h2>Your hero has fallen</h2>
-      <p>In solo play, the game ends when your starting hero reaches 0 Health.</p>
+      <p id="over-cause"></p><p class="muted">In solo play, the game ends when your starting hero reaches 0 Health.</p>
       <div class="row"><button id="btn-over-new" class="big primary">New Game</button></div>
     </div>
   </div>

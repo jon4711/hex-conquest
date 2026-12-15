@@ -1,11 +1,11 @@
-/* Hex Conquest — Milestone 1 data. Rules values live here so they can be tuned without touching game code. */
+/* Hex Conquest — Milestone 1–2 data. Rules values live here so they can be tuned without touching game code. */
 window.HCData = (function () {
   const TERRAIN = {
-    forest:   { name: "Forest",           img: "assets/tiles/forest.webp",   rough: true,  resource: ["lumber"],        resLabel: "Lumber" },
+    forest:   { name: "Forest",           img: "assets/tiles/forest.webp",   rough: true,  defBonus: 1, resource: ["lumber"],        resLabel: "Lumber" },
     plains:   { name: "Plains / Farmland", img: "assets/tiles/plains.webp",  rough: false, resource: ["food"],          resLabel: "Food" },
-    mountain: { name: "Mountain",         img: "assets/tiles/mountain.webp", rough: true,  resource: ["stone", "ore"],  resLabel: "Stone or ore" },
+    mountain: { name: "Mountain",         img: "assets/tiles/mountain.webp", rough: true,  defBonus: 1, resource: ["stone", "ore"],  resLabel: "Stone or ore" },
     river:    { name: "Lake / River",     img: "assets/tiles/river.webp",    rough: false, resource: ["water"],         resLabel: "Water", water: true },
-    hills:    { name: "Hills",            img: "assets/tiles/hills.webp",    rough: true,  resource: ["soldier"],       resLabel: "1 soldier" },
+    hills:    { name: "Hills",            img: "assets/tiles/hills.webp",    rough: true,  defBonus: 1, resource: ["soldier"],       resLabel: "1 soldier" },
     desert:   { name: "Desert / Badlands", img: "assets/tiles/desert.webp",  rough: false, resource: ["gold", "gems"],  resLabel: "Gold or gems", extraWater: 1 },
     swamp:    { name: "Swamp",            img: "assets/tiles/swamp.webp",    rough: true,  resource: ["herbs"],         resLabel: "Herbs", sickness: true },
     ruins:    { name: "Ruins",            img: "assets/tiles/ruins.webp",    rough: false, resource: [],                resLabel: "Hero or artifact (from its mission)" },
@@ -67,7 +67,12 @@ window.HCData = (function () {
     gaugeBase: 6, startGold: 3, apBase: 4, apEndurance4: 5,
     unownedMoveAP: 1, ownedMovesPerAP: 2, roughExtraAP: 1, missionAP: 2,
     roughFatigueEnduranceImmune: 3, fatiguePenaltyAt: 4, swampCheck: 7,
-    playerColor: "#e0383e", kingColor: "#f2c14e"
+    playerColor: "#e0383e", kingColor: "#f2c14e",
+    // Milestone 2
+    homeGold: 1, foodDropPerTurn: 1, hungerDamage: 1, hungerStacks: true,   // Food 0 and Water 0 each cost 1 Health per upkeep
+    restFatigue: 2, restAP: 1,
+    kingAttackBonus: 3, emptyDefense: 4, ringTroops: 4, refillEveryTurns: 2, // king rolls 1d6+3; empty tile defends 4; ring refills every 2 turns
+    heroAloneLosesHealth: true, herbHeal: 2
   };
 
   return { TERRAIN, RES_LABEL, HOME, buildBoard, HEROES, MISSIONS, RULES };

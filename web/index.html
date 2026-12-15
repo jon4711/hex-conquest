@@ -16,7 +16,7 @@
     <div class="title-wrap">
       <img class="title-fortress" src="assets/tiles/fortress.webp" alt="">
       <h1>Hex Conquest</h1>
-      <p class="subtitle">Milestone 3 · Towns, camps and the shop</p>
+      <p class="subtitle">Milestone 4 · The mission deck and combat</p>
       <div class="menu">
         <button id="btn-continue" class="big hidden">Continue</button>
         <button id="btn-new" class="big primary">New Game</button>
@@ -59,7 +59,7 @@
           <div class="turn">Turn <span id="side-turn"></span></div>
         </div>
       </div>
-      <div class="ap-row"><span class="label">Action points</span><div id="ap-pips" class="pips"></div></div>
+      <div class="ap-row"><span class="label" id="ap-label">Action points</span><div id="ap-pips" class="pips"></div></div>
       <div id="gauges"></div>
       <div id="stats-line" class="stats-line"></div>
       <div id="preview" class="preview"></div>
@@ -75,30 +75,40 @@
 
   <!-- Mission modal -->
   <div id="modal-mission" class="overlay hidden">
-    <div class="mission">
-      <div class="card">
-        <div class="card-top"><span id="m-tier" class="tier"></span><span id="m-type" class="ctype"></span></div>
-        <img id="m-art" alt="">
-        <div id="m-title" class="card-title"></div>
+    <div class="mission2">
+      <div class="mcard" id="m-card">
+        <img id="m-art" class="m-art" alt="">
+        <img id="m-frame" class="m-frame" alt="">
+        <div id="m-title" class="m-title"></div>
+        <div id="m-badge" class="m-badge"></div>
+        <div id="m-short" class="m-short"></div>
+        <img id="m-back" class="m-back hidden" src="assets/cards/back-mission.webp" alt="">
       </div>
-      <div class="mission-body">
-        <div id="m-pre">
-          <p id="m-text" class="flavor"></p>
-          <p><b>Resolution.</b> <span id="m-res"></span></p>
-          <p class="ok"><b>Success.</b> <span id="m-succ"></span></p>
-          <p class="bad"><b>Failure.</b> <span id="m-fail"></span></p>
-          <p id="m-odds" class="odds"></p>
-          <p id="m-block" class="bad hidden"></p>
-          <div class="row"><button id="btn-fight" class="big primary">Fight! (2 AP)</button><button id="btn-later" class="big ghost">Not now</button></div>
-        </div>
-        <div id="m-post" class="hidden">
-          <div class="dice-row"><div class="die" id="die1"></div><div class="die" id="die2"></div><div id="m-math" class="math"></div></div>
-          <div id="m-banner" class="banner"></div>
-          <ul id="m-gains" class="gains"></ul>
-          <div id="m-choice" class="hidden"><p>Choose this tile’s resource:</p><div id="m-choice-btns" class="row"></div></div>
-          <div class="row"><button id="btn-continue-m" class="big primary">Continue</button></div>
+      <div class="mpanel">
+        <div class="mp-head"><span id="m-tier" class="chip-tier"></span><span id="m-type" class="chip-type"></span><span id="m-ch" class="chip-ch"></span></div>
+        <h2 id="m-name"></h2>
+        <div id="m-text" class="mp-text"></div>
+        <div id="m-act" class="mp-act"></div>
+        <p id="m-block" class="bad hidden"></p>
+        <div class="row mp-btns">
+          <button id="btn-fight" class="big primary">Attempt mission (2 AP)</button>
+          <button id="btn-roll" class="big primary hidden">Roll</button>
+          <button id="btn-retreat" class="big hidden">Retreat</button>
+          <button id="btn-continue-m" class="big primary hidden">Continue</button>
+          <button id="btn-later" class="big ghost">Not now</button>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- XP: raise a stat or unlock Pathfinder -->
+  <div id="modal-xp" class="overlay hidden">
+    <div class="panel xp">
+      <h2>Spend XP</h2>
+      <p class="xp-sub">You have <b id="xp-have"></b> XP. Each choice costs <b id="xp-cost"></b> XP.</p>
+      <div id="xp-opts" class="xp-opts"></div>
+      <p id="xp-msg" class="shop-msg"></p>
+      <div class="row"><button id="btn-xp-close" class="big primary">Done</button></div>
     </div>
   </div>
 
@@ -138,14 +148,16 @@
   <!-- Help -->
   <div id="modal-help" class="overlay hidden">
     <div class="panel help">
-      <h2>How to Play (Milestone 3)</h2>
+      <h2>How to Play (Milestone 4)</h2>
       <ul>
         <li>Tap a glowing tile next to your hero to move there. The badge shows the AP it costs.</li>
         <li>Unowned land costs <b>1 AP</b>. Forest, Hills, Mountain and Swamp cost <b>+1 AP</b> and add 1 Fatigue.</li>
         <li>Moving costs <b>1 Water per AP</b>. Desert costs 1 extra Water. With 0 Water you can’t enter unowned land.</li>
         <li>On your own tiles, 1 AP buys <b>2 moves</b>.</li>
         <li>Lakes and rivers need a boat. The six gold tiles around the fortress belong to the king.</li>
-        <li>Entering unowned land draws a mission. Fighting costs <b>2 AP</b>: roll 2d6 + Might and get 7 or more to claim the tile.</li>
+        <li>Entering unowned land draws a card from the 36-card mission deck. Attempting it costs <b>2 AP</b>. Checks are 2d6 + a stat (combat: + Might + 1 per soldier) against the card's number: 7 Easy, 10 Moderate, 14 Hard.</li>
+        <li>Easy fights are one roll. Moderate and Hard fights go in <b>rounds</b>: each miss costs soldiers first (1, or 2 on Hard), then Health. Between rounds, press on or retreat.</li>
+        <li><b>XP</b>: Easy 1, Moderate 2, Hard 3. Spend 3 XP to raise a stat by 1 or unlock Pathfinder (no extra AP on rough terrain).</li>
         <li>At 4+ Fatigue you take −1 on rolls. At full Fatigue you can’t move or fight.</li>
         <li><b>End Turn</b>: the king’s ring attacks your tiles next to it, then upkeep runs: every tile you own produces 1 resource, your home town pays 1 gold, and Food drops by 1. At 0 Food or 0 Water you lose 1 Health each upkeep.</li>
         <li><b>Rest</b> at your home town, a town or a campsite (1 AP): Water and Food back to full, −2 Fatigue.</li>
@@ -192,6 +204,8 @@
 </div>
 <script src="js/flagdata.js"></script>
 <script src="js/data.js"></script>
+<script src="js/missiontext.js"></script>
+<script src="js/missions.js"></script>
 <script src="js/game.js"></script>
 <script src="js/ui.js"></script>
 </body>

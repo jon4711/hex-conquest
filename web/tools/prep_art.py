@@ -148,3 +148,20 @@ for name in PIECES:
     print("building", name, t.size)
 json.dump(bmeta, open(BLD_OUT / "meta.json", "w"), indent=1)
 
+
+
+# ---------------------------------------------------------------------------
+# Milestone 4: all 36 mission paintings, the three mission card frames, the mission card back, and the UI icons.
+UI = HC / "ui"
+(OUT / "icons").mkdir(parents=True, exist_ok=True)
+for p in sorted((HC / "cards/missions").glob("*.png")):
+    card(p, OUT / "cards" / (p.stem + ".webp"), w=600)
+for tier in ["easy", "moderate", "hard"]:
+    im = Image.open(UI / "frames" / ("mission-frame-%s.png" % tier)).convert("RGBA").resize((720, 1200), Image.LANCZOS)
+    im.save(OUT / "cards" / ("frame-%s.webp" % tier), "WEBP", quality=90, method=6)
+Image.open(UI / "backs/back-mission.png").convert("RGB").resize((720, 1200), Image.LANCZOS).save(OUT / "cards/back-mission.webp", "WEBP", quality=84, method=6)
+for p in sorted((UI / "icons").glob("*.png")):
+    im = Image.open(p).convert("RGBA"); im.thumbnail((96, 96), Image.LANCZOS)
+    im.save(OUT / "icons" / (p.stem + ".webp"), "WEBP", quality=90, method=6)
+print("M4 cards, frames, back and icons done")
+

@@ -1,4 +1,4 @@
-/* Hex Conquest — Milestone 1–3 rules engine. Whole numbers only. */
+/* Hex Conquest — Milestone 1–4 rules engine. Whole numbers only. */
 window.HCGame = (function () {
   const D = window.HCData, R = D.RULES;
   const SAVE_KEY = "hexconquest.save.v1"; // same key as M1; the save itself carries v:2 and M1 saves are migrated on load
@@ -24,14 +24,14 @@ window.HCGame = (function () {
     const st = H.stats, end = st.endurance;
     const max = R.gaugeBase + end;
     S = {
-      v: 3, color: D.COLORS[colorKey] ? colorKey : "red", turn: 1, over: null, deathCause: null, ownedCredit: 0, pendingChoice: null, lastRoll: null, turnReport: null, pendingUpkeep: [], pref: {},
+      v: 4, color: D.COLORS[colorKey] ? colorKey : "red", turn: 1, over: null, deathCause: null, ownedCredit: 0, choices: [], enc: null, deck: newDeck(), recruits: [], lastRoll: null, turnReport: null, pendingUpkeep: [], pref: {},
       hero: {
         id: H.id, pos: D.HOME, stats: Object.assign({}, st), weaponMight: H.weaponMight || 0,
         gear: { weapon: H.weaponMight ? { n: H.weaponMight } : null, armor: null, trinket: null },
         water: max, waterMax: max, food: max, foodMax: max, fatigue: 0, fatigueMax: max,
         health: R.gaugeBase, healthMax: R.gaugeBase,
         apMax: end >= 4 ? R.apEndurance4 : R.apBase, ap: end >= 4 ? R.apEndurance4 : R.apBase,
-        xp: 0, gold: R.startGold, soldiers: 0,
+        xp: 0, gold: R.startGold, soldiers: 0, perks: {}, blessing: 0, from: null,
         stock: { lumber: 0, water: 0, stone: 0, ore: 0, food: 0, gems: 0, herbs: 0 }
       },
       tiles, log: []
@@ -44,7 +44,7 @@ window.HCGame = (function () {
   function log(msg) { S.log.unshift({ turn: S.turn, msg }); if (S.log.length > 40) S.log.length = 40; }
   function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) { /* storage full or blocked */ } }
   function migrate(s) {
-    if (!s || (s.v !== 1 && s.v !== 2 && s.v !== 3) || !s.tiles || !s.hero) return null;
+    if (!s || ![1, 2, 3, 4].includes(s.v) || !s.tiles || !s.hero) return null;
     if (s.v === 1) { // Milestone 1 save -> Milestone 2
       Object.keys(s.tiles).forEach(k => { const t = s.tiles[k]; t.soldiers = t.soldiers || 0; t.troops = t.ring === 1 && t.owner === "king" ? R.ringTroops : 0; });
       s.deathCause = s.over ? "Fell in a fight." : null; s.turnReport = null; s.pendingUpkeep = []; s.pref = {}; s.v = 2;
@@ -56,6 +56,16 @@ window.HCGame = (function () {
       const wm = s.hero.weaponMight || 0;
       s.hero.gear = { weapon: wm ? { n: wm } : null, armor: null, trinket: null };
       s.v = 3;
+    }
+    if (s.v === 3) { // Milestone 3 save -> Milestone 4: mission deck, reward-choice queue, encounters, XP perks
+      s.choices = [];
+      if (s.pendingChoice && s.pendingChoice.options) s.choices.push({ title: "Choose this tile’s resource", terrain: true, opts: s.pendingChoice.options.map(r => ({ key: r, label: D.RES_LABEL[r], give: [{ res: r }] })) });
+      delete s.pendingChoice;
+      s.enc = null; s.recruits = [];
+      const used = Object.values(s.tiles).map(t => t.mission).filter(Boolean);
+      s.deck = shuffle(D.DECK.filter(id => !used.includes(id)));
+      s.hero.perks = {}; s.hero.blessing = 0; s.hero.from = null;
+      s.v = 4;
     }
     return s;
   }
@@ -79,6 +89,7 @@ window.HCGame = (function () {
     const h = S.hero, t = S.tiles[k], T = D.TERRAIN[t.t];
     if (S.over) return { ok: false, reason: "Game over" };
     if (reportOpen()) return { ok: false, reason: "Finish the turn report first" };
+    if (busy()) return { ok: false, reason: "Finish the mission first" };
     if (!isAdjacent(h.pos, k)) return { ok: false, reason: "Not next to you" };
     if (t.t === "fortress") return { ok: false, reason: "The King’s Fortress (Milestone 6)" };
     if (t.owner === "king") return { ok: false, reason: "King’s troops hold it (Milestone 6)" };
@@ -87,7 +98,7 @@ window.HCGame = (function () {
     const owned = t.owner === "player";
     if (!owned && h.water <= 0) return { ok: false, reason: "No Water: can’t enter unowned land" };
     const base = owned ? (S.ownedCredit > 0 ? 0 : 1) : R.unownedMoveAP;
-    const ap = base + (T.rough ? R.roughExtraAP : 0);
+    const ap = base + (T.rough && !(h.perks && h.perks.pathfinder) ? R.roughExtraAP : 0); // Pathfinder: no extra AP for rough terrain
     const water = ap + (T.extraWater || 0);
     if (h.ap < ap) return { ok: false, ap, water, reason: "Needs " + ap + " AP" };
     return { ok: true, ap, water, base, owned };
@@ -100,7 +111,7 @@ window.HCGame = (function () {
     h.ap -= info.ap;
     h.water = Math.max(0, h.water - info.water);
     S.ownedCredit = info.owned ? (info.base === 1 ? R.ownedMovesPerAP - 1 : 0) : 0;
-    h.pos = k;
+    h.from = h.pos; h.pos = k;
     const notes = [];
     if (info.ap === 0) notes.push("free (second owned-tile move on the same AP)");
     else notes.push("−" + info.ap + " AP, −" + info.water + " Water");
@@ -123,58 +134,255 @@ window.HCGame = (function () {
     return { ok: true, event, mission };
   }
 
-  // Milestone 1 has a one-card deck: every unowned tile draws The Hungry Goat.
-  function drawMission() { return "E1"; }
+  // ---------- Milestone 4: the mission deck and encounters ----------
+  let fixedMission = null; // test hook: every draw returns this card (kept in localStorage so it survives reloads in tests)
+  try { fixedMission = localStorage.getItem("hexconquest.test.fixMission") || null; } catch (e) { /* no storage */ }
+  function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const x = a[i]; a[i] = a[j]; a[j] = x; } return a; }
+  function newDeck(exclude) { return shuffle(D.DECK.filter(id => !(exclude || []).includes(id))); }
+  function drawMission() {
+    if (fixedMission) return fixedMission;
+    if (!S.deck || !S.deck.length) { S.deck = newDeck(Object.values(S.tiles).map(t => t.mission).filter(Boolean)); if (!S.deck.length) S.deck = newDeck(); log("The mission deck was reshuffled."); }
+    return S.deck.shift();
+  }
+  function busy() { return !!(S.enc || (S.choices && S.choices.length)); }
 
   function attemptInfo() {
     const h = S.hero, t = S.tiles[h.pos];
     if (S.over) return { ok: false, reason: "Game over" };
     if (reportOpen()) return { ok: false, reason: "Finish the turn report first" };
+    if (S.enc) return { ok: false, reason: "Mission in progress" };
     if (!t.mission || t.owner === "player") return { ok: false, reason: "No mission here" };
     if (t.triedTurn === S.turn) return { ok: false, reason: "Already tried this turn — try again next turn" };
-    if (exhausted()) return { ok: false, reason: "Too tired — rest at your home town first" };
+    if (exhausted()) return { ok: false, reason: "Too tired — rest at a town or camp first" };
     if (h.ap < R.missionAP) return { ok: false, reason: "Needs " + R.missionAP + " AP" };
     return { ok: true };
   }
 
-  function attempt() {
-    const info = attemptInfo();
-    if (!info.ok) return { ok: false, reason: info.reason };
-    const h = S.hero, t = S.tiles[h.pos], M = D.MISSIONS[t.mission], T = D.TERRAIN[t.t];
-    h.ap -= R.missionAP;
-    S.ownedCredit = 0;
-    t.triedTurn = S.turn;
-    const a = d6(), b = d6();
-    const might = combatMight(), sold = Math.min(h.soldiers, leadershipCap()), pen = fatiguePenalty();
-    const total = a + b + might + sold - pen;
-    const success = total >= M.challenge;
-    h.fatigue = Math.min(h.fatigueMax, h.fatigue + 1); // every fight adds 1 Fatigue
-    const result = { dice: [a, b], might, soldiers: sold, penalty: pen, total, target: M.challenge, success, gains: [], losses: ["+1 Fatigue (fight)"] };
-    if (success) {
-      t.owner = "player";
-      h.xp += M.xp; result.gains.push("+" + M.xp + " XP");
-      const res = T.resource;
-      if (res.length === 1) result.gains.push(gainResource(res[0]));
-      else if (res.length === 2) { S.pendingChoice = { tile: h.pos, options: res.slice() }; result.choice = res.slice(); }
-      if (M.onSuccess.food) {
-        if (h.food < h.foodMax) { h.food += M.onSuccess.food; result.gains.push("+1 Food (gauge)"); }
-        else { h.stock.food += M.onSuccess.food; result.gains.push("+1 Food (stockpile, gauge full)"); }
-      }
-      log(M.title + ": rolled " + total + " vs " + M.challenge + " — success! Claimed the " + T.name + ".");
-    } else {
-      const blocked = Math.min(armorBlocks(), M.onFailure.loss), lossN = M.onFailure.loss - blocked;
-      if (blocked) result.losses.push("Armor blocked " + blocked + " loss" + (blocked > 1 ? "es" : ""));
-      if (lossN > 0) {
-        if (h.soldiers > 0) { h.soldiers -= lossN; result.losses.push("−" + lossN + " soldier"); }
-        else { h.health = Math.max(0, h.health - lossN); result.losses.push("−" + lossN + " Health"); }
-      }
-      h.fatigue = Math.min(h.fatigueMax, h.fatigue + M.onFailure.fatigue); result.losses.push("+1 Fatigue (card)");
-      log(M.title + ": rolled " + total + " vs " + M.challenge + " — failed. The tile stays unclaimed.");
-      if (h.health <= 0) { S.over = "dead"; S.deathCause = "Brynn fell fighting for " + T.name + "."; log(D.HEROES[h.id].name + " has fallen. Solo game lost."); }
+  function statVal(st) { const h = S.hero; return st === "might" ? combatMight() : st === "wits" ? witsTotal() : st === "leadership" ? h.stats.leadership + trinketBonus("leadership") : h.stats[st]; }
+  const STAT_LABEL = { might: "Might", wits: "Wits", endurance: "Endurance", leadership: "Leadership" };
+  function chance(mod, target) { let n = 0; for (let a = 1; a <= 6; a++) for (let b = 1; b <= 6; b++) if (a + b + mod >= target) n++; return n; }
+  function ctx() { const e = S.enc; return e ? { f: e.f, t: S.tiles[e.tile], fight: e.fight, M: D.MISSIONS[e.id] } : null; }
+  const val = (x, c) => typeof x === "function" ? x(c) : x;
+  function node() { const e = S.enc; return D.MISSIONS[e.id].nodes[e.node]; }
+  function optAct(nodeName, i) { const o = D.MISSIONS[S.enc.id].nodes[nodeName].opts[i]; return val(o.act, ctx()); }
+  function fightSoldiers(f) { return f.noSoldiers ? 0 : Math.min(S.hero.soldiers, leadershipCap()); }
+
+  // What the player can do right now in the open encounter.
+  function encounterView() {
+    const e = S.enc; if (!e) return null;
+    const M = D.MISSIONS[e.id], c = ctx(), h = S.hero, pen = fatiguePenalty(), bl = h.blessing ? 1 : 0;
+    const v = { id: e.id, M, node: e.node, trail: e.trail, done: e.done, fight: null, opts: [], prompt: "" };
+    if (e.done) return v;
+    if (e.fight) {
+      const f = e.fight, sold = fightSoldiers(f), bonus = (f.round === 0 ? f.firstBonus : 0) + bl;
+      const mod = combatMight() + sold + f.sheriff + bonus - pen;
+      v.fight = Object.assign({}, f, { soldiersNow: sold, mod, need: Math.max(2, f.target - mod), chance: chance(mod, f.target), canRoll: f.status === "ready" || f.status === "missed",
+        canRetreat: f.status === "missed" && !f.single, retreatTo: retreatTile(), modParts: { might: combatMight(), soldiers: sold, sheriff: f.sheriff, bonus, penalty: pen } });
+      return v;
     }
-    S.lastRoll = result;
+    const nd = node();
+    v.prompt = val(nd.prompt, c) || "";
+    v.opts = nd.opts.map((o, i) => {
+      const act = val(o.act, c), why = o.req ? o.req(S, c) : null;
+      const out = { i, label: o.label, reason: why, kind: act.check ? "check" : act.fight ? "fight" : "go", desc: "", odds: null };
+      if (act.check) {
+        const target = val(act.target, c) || M.challenge, mod = statVal(act.check) + bl - pen;
+        out.desc = STAT_LABEL[act.check] + " check vs " + target; out.odds = { mod, need: Math.max(2, target - mod), chance: chance(mod, target) };
+      } else if (act.fight) {
+        const fo = act.fight, target = val(fo.target, c) || M.challenge, sold = fo.noSoldiers ? 0 : Math.min(h.soldiers, leadershipCap());
+        const mod = combatMight() + sold + (fo.sheriff || 0) + (fo.firstBonus || 0) + bl - pen - 0;
+        out.desc = M.rounds ? "Combat in rounds vs " + target + " · each miss costs " + M.loss + (M.loss > 1 ? " soldiers" : " soldier") + " (then Health)" : "Combat check vs " + target + " (one roll)" + (fo.noSoldiers ? " · no soldiers" : "");
+        out.odds = { mod, need: Math.max(2, target - mod), chance: chance(mod, target), perRound: M.rounds };
+      }
+      return out;
+    });
+    return v;
+  }
+
+  function encounterStart() {
+    const info = attemptInfo(); if (!info.ok) return { ok: false, reason: info.reason };
+    const h = S.hero, k = h.pos, t = S.tiles[k], M = D.MISSIONS[t.mission];
+    h.ap -= R.missionAP; S.ownedCredit = 0; t.triedTurn = S.turn;
+    S.enc = { tile: k, id: M.id, node: "start", f: {}, fight: null, fightRef: null, done: null, trail: [] };
+    if (M.onStart) M.onStart(ctx(), d6);
+    log("Attempted " + M.title + " (−" + R.missionAP + " AP).");
+    // A card with a single fight as its only option goes straight to that fight.
+    const nd = node();
+    if (nd.opts.length === 1 && val(nd.opts[0].act, ctx()).fight) encounterChoose(0);
     save();
-    return Object.assign({ ok: true }, result);
+    return { ok: true };
+  }
+
+  function encounterChoose(i) {
+    const e = S.enc; if (!e || e.done || e.fight) return { ok: false, reason: "Not now" };
+    const nd = node(), o = nd.opts[i]; if (!o) return { ok: false, reason: "No such option" };
+    const c = ctx(), why = o.req ? o.req(S, c) : null; if (why) return { ok: false, reason: why };
+    const act = val(o.act, c), M = D.MISSIONS[e.id];
+    if (act.check) {
+      const target = val(act.target, c) || M.challenge, a = d6(), b = d6(), pen = fatiguePenalty(), bl = takeBlessing();
+      const total = a + b + statVal(act.check) + bl - pen;
+      let pass = total >= target, note = "";
+      if (!pass && act.recruit && D.HEROES[S.hero.id].cls === "Diplomat" && total === target - 1) { pass = true; note = " (Diplomat: a miss by 1 counts on a recruit check)"; }
+      e.trail.push({ kind: "check", label: o.label, stat: STAT_LABEL[act.check], dice: [a, b], mod: statVal(act.check), bonus: bl, penalty: pen, total, target, pass, note });
+      S.lastRoll = e.trail[e.trail.length - 1];
+      log(M.title + ": " + o.label + " — " + STAT_LABEL[act.check] + " " + total + " vs " + target + (pass ? " — success." : " — failed.") + note);
+      goNext(pass ? act.pass : act.fail);
+    } else if (act.fight) {
+      startFight(act, e.node, i);
+    } else {
+      e.trail.push({ kind: "pick", label: o.label });
+      goNext(act.go);
+    }
+    save();
+    return { ok: true };
+  }
+
+  function goNext(next) {
+    const e = S.enc, c = ctx();
+    next = val(next, c);
+    if (typeof next === "string") next = { to: next };
+    if (next.set) Object.assign(e.f, next.set);
+    if (next.to) {
+      if (next.cost && next.cost.length) { const ls = []; applyCost(next.cost, ls, null); e.trail.push({ kind: "cost", losses: ls }); if (checkDeath()) { finish({ end: "fail", cost: [] }, true); return; } }
+      e.node = next.to;
+      return;
+    }
+    finish(next);
+  }
+
+  function startFight(act, nodeName, i) {
+    const e = S.enc, M = D.MISSIONS[e.id], c = ctx(), fo = act.fight, h = S.hero;
+    e.fightRef = { node: nodeName, i };
+    e.fight = { target: val(fo.target, c) || M.challenge, loss: fo.loss || M.loss, single: !M.rounds, noSoldiers: !!fo.noSoldiers, firstBonus: fo.firstBonus || 0, sheriff: fo.sheriff || 0,
+      armorLeft: armorBlocks(), round: 0, rolls: [], status: "ready", startLosses: [] };
+    h.fatigue = Math.min(h.fatigueMax, h.fatigue + 1); // every fight adds 1 Fatigue (once per fight, not per round)
+    e.trail.push({ kind: "fight", label: M.nodes[nodeName].opts[i].label, fatigue: 1 });
+    if (fo.startDown) { fightLoss(fo.startDown, e.fight.startLosses, false); if (checkDeath()) { e.fight.status = "lost"; finishFight(false); } }
+  }
+
+  // Lose n: armor (this fight's budget) first, then the sheriff's soldiers, then your soldiers, then Health. hpOnly skips soldiers.
+  function fightLoss(n, out, hpOnly) {
+    const h = S.hero, f = S.enc && S.enc.fight; const c = { armor: 0, sheriff: 0, soldier: 0, health: 0 };
+    for (let k = 0; k < n; k++) {
+      if (f && f.armorLeft > 0) { f.armorLeft--; c.armor++; }
+      else if (!hpOnly && f && f.sheriff > 0) { f.sheriff--; c.sheriff++; }
+      else if (!hpOnly && h.soldiers > 0) { h.soldiers--; c.soldier++; }
+      else { h.health = Math.max(0, h.health - 1); c.health++; }
+    }
+    if (c.armor) out.push("Armor blocked " + c.armor + " loss" + (c.armor > 1 ? "es" : ""));
+    if (c.sheriff) out.push("−" + c.sheriff + " sheriff’s soldier" + (c.sheriff > 1 ? "s" : ""));
+    if (c.soldier) out.push("−" + c.soldier + " soldier" + (c.soldier > 1 ? "s" : ""));
+    if (c.health) out.push("−" + c.health + " Health");
+    return c;
+  }
+  function takeBlessing() { const h = S.hero; if (h.blessing) { h.blessing = 0; return 1; } return 0; }
+  function checkDeath() {
+    const h = S.hero;
+    if (h.health > 0) return false;
+    S.over = "dead"; S.deathCause = D.HEROES[h.id].name + " fell" + (S.enc ? " during " + D.MISSIONS[S.enc.id].title : "") + ".";
+    log(D.HEROES[h.id].name + " has fallen. Solo game lost.");
+    return true;
+  }
+
+  function fightRoll() {
+    const e = S.enc, f = e && e.fight; if (!f || !(f.status === "ready" || f.status === "missed") || S.over) return { ok: false, reason: "No fight to roll" };
+    const h = S.hero, M = D.MISSIONS[e.id];
+    f.round += 1;
+    const a = d6(), b = d6(), pen = fatiguePenalty(), sold = fightSoldiers(f), bonus = (f.round === 1 ? f.firstBonus : 0) + takeBlessing();
+    const total = a + b + combatMight() + sold + f.sheriff + bonus - pen;
+    const hit = total >= f.target;
+    const r = { round: f.round, dice: [a, b], might: combatMight(), soldiers: sold, sheriff: f.sheriff, bonus, penalty: pen, total, target: f.target, hit, losses: [] };
+    f.rolls.push(r); S.lastRoll = r;
+    if (hit) { f.status = "won"; log(M.title + ": round " + f.round + " — " + total + " vs " + f.target + ", victory!"); finishFight(true); }
+    else if (f.single) { f.status = "lost"; log(M.title + ": rolled " + total + " vs " + f.target + " — failed."); finishFight(false); }
+    else {
+      fightLoss(f.loss, r.losses, false);
+      log(M.title + ": round " + f.round + " — " + total + " vs " + f.target + ", missed: " + r.losses.join(", ") + ".");
+      if (checkDeath()) { f.status = "lost"; finishFight(false); } else f.status = "missed";
+    }
+    save();
+    return Object.assign({ ok: true }, r);
+  }
+
+  function retreatTile() {
+    const h = S.hero, own = neighbors(h.pos).filter(k => S.tiles[k].owner === "player");
+    if (h.from && own.includes(h.from)) return h.from;
+    return own.sort()[0] || null;
+  }
+  function fightRetreat() {
+    const e = S.enc, f = e && e.fight; if (!f || f.status !== "missed" || f.single) return { ok: false, reason: "You can retreat only between rounds" };
+    f.status = "retreated";
+    const to = retreatTile(), h = S.hero;
+    log(D.MISSIONS[e.id].title + ": retreated after round " + f.round + (to ? " to the " + D.TERRAIN[S.tiles[to].t].name : " (no tile of yours next to it: you hold your ground here)") + ".");
+    finishFight(false, to);
+    if (to) { h.from = h.pos; h.pos = to; }
+    save();
+    return { ok: true, to };
+  }
+  function finishFight(won, retreatedTo) {
+    const e = S.enc, act = optAct(e.fightRef.node, e.fightRef.i);
+    finish(val(won ? act.win : act.lose, ctx()), false, retreatedTo);
+  }
+
+  // End the encounter: success claims the tile and pays rewards; failure / leave pays costs.
+  function finish(out, already, retreatedTo) {
+    const e = S.enc, h = S.hero, M = D.MISSIONS[e.id], t = S.tiles[e.tile], T = D.TERRAIN[t.t];
+    const res = { end: out.end, gains: [], losses: [], retreatedTo: retreatedTo || null };
+    if (e.fight) { e.fight.startLosses.forEach(x => res.losses.push(x)); e.fight.rolls.forEach(r => r.losses.forEach(x => res.losses.push("Round " + r.round + ": " + x))); res.losses.unshift("+1 Fatigue (fight)"); }
+    if (!S.over && out.cost) applyCost(out.cost, res.losses, e.fight);
+    if (out.end === "win" && !S.over) {
+      t.owner = "player"; h.xp += M.xp; res.gains.push("+" + M.xp + " XP");
+      const rs = T.resource;
+      if (rs.length === 1) res.gains.push(gainResource(rs[0]));
+      else if (rs.length === 2) S.choices.push({ title: "Choose this tile’s resource", terrain: true, opts: rs.map(r => ({ key: r, label: D.RES_LABEL[r], give: [{ res: r }] })) });
+      applyGive(out.give || [], res.gains);
+      log(M.title + ": success! Claimed the " + T.name + ".");
+    } else if (out.end === "fail") log(M.title + ": failed. The tile stays unclaimed.");
+    else if (out.end === "leave") log(M.title + ": walked away. The mission stays on this tile.");
+    checkDeath();
+    e.done = res; e.fight = e.fight ? Object.assign({}, e.fight) : null;
+    S.lastResult = res;
+  }
+
+  function applyCost(list, out, fight) {
+    const h = S.hero;
+    list.forEach(c => {
+      if (c.fatigue) { h.fatigue = Math.min(h.fatigueMax, h.fatigue + c.fatigue); out.push("+" + c.fatigue + " Fatigue"); }
+      if (c.health) { h.health = Math.max(0, h.health - c.health); out.push("−" + c.health + " Health"); }
+      if (c.waterLoss) { h.water = Math.max(0, h.water - c.waterLoss); out.push("−" + c.waterLoss + " Water"); }
+      if (c.pay) { h.gold -= c.pay; out.push("−" + c.pay + " Gold"); }
+      if (c.loss) fightLoss(c.loss, out, !!c.hp);
+    });
+  }
+  function joinSoldiers(n, out) {
+    const h = S.hero, room = Math.max(0, leadershipCap() - h.soldiers), j = Math.min(n, room), st = n - j;
+    h.soldiers += j;
+    if (st > 0) { const t = S.tiles[S.enc ? S.enc.tile : h.pos]; t.soldiers += st; }
+    out.push("+" + n + " soldier" + (n > 1 ? "s" : "") + (st ? " (" + j + " join you, " + st + " stationed here — Leadership cap)" : " join you"));
+  }
+  function gainGear(g, out) {
+    const h = S.hero, cur = h.gear[g.slot], name = g.slot === "weapon" ? "+" + g.n + " Might weapon" : g.slot === "armor" ? "armor (blocks " + g.n + ")" : "+" + g.n + " " + (g.kind === "wits" ? "Wits" : "Leadership") + " trinket";
+    if (!cur || g.n > cur.n) {
+      h.gear[g.slot] = g.slot === "trinket" ? { kind: g.kind, n: g.n } : { n: g.n };
+      h.weaponMight = h.gear.weapon ? h.gear.weapon.n : 0;
+      out.push("Equipped a " + name + (cur ? " (the old one is worth 1 Gold: +1 Gold)" : ""));
+      if (cur) h.gold += 1;
+    } else { h.gold += 1; out.push("A " + name + ", no better than yours: kept as loot (+1 Gold)"); }
+  }
+  function applyGive(list, out) {
+    const h = S.hero;
+    list.forEach(g => {
+      if (g.gold) { h.gold += g.gold; out.push("+" + g.gold + " Gold"); }
+      if (g.food) { for (let k = 0; k < g.food; k++) { if (h.food < h.foodMax) { h.food += 1; out.push("+1 Food (gauge)"); } else { h.stock.food += 1; out.push("+1 Food (stockpile, gauge full)"); } } }
+      if (g.water) { if (g.water === "full") { h.water = h.waterMax; out.push("Water refilled to full"); } else { h.water = Math.min(h.waterMax, h.water + g.water); out.push("+" + g.water + " Water"); } }
+      if (g.loot) { h.gold += g.loot; out.push("Loot (worth 1 Gold): +1 Gold"); }
+      if (g.soldiers) joinSoldiers(g.soldiers, out);
+      if (g.gear) gainGear(g.gear, out);
+      if (g.res) out.push(gainResource(g.res));
+      if (g.blessing) { h.blessing = 1; out.push("Blessing: +1 on your next check or combat roll"); }
+      if (g.recruit) { S.recruits.push({ name: g.recruit, with: g.with || 0, turn: S.turn }); out.push(g.recruit + " joins your cause" + (g.with ? " with " + g.with + " soldiers" : "") + " (playable as a second hero from Milestone 7)"); }
+      if (g.choose) S.choices.push({ title: g.choose.title, opts: g.choose.opts });
+    });
   }
 
   function gainResource(r) {
@@ -185,13 +393,48 @@ window.HCGame = (function () {
     return "+1 " + D.RES_LABEL[r] + " (stockpile, from the tile)";
   }
 
-  function chooseResource(r) {
-    if (!S.pendingChoice || !S.pendingChoice.options.includes(r)) return null;
-    const g = gainResource(r);
-    S.pendingChoice = null;
-    log("Took " + g.replace("+1 ", "1 ").replace(" (stockpile, from the tile)", "") + " from the new tile.");
+  // Pending reward choices (terrain resource of a Mountain/Desert, "a little gold or food", trinket kind, artifact slot...).
+  function chooseReward(key) {
+    const c = S.choices[0]; if (!c) return null;
+    const o = c.opts.find(x => x.key === key); if (!o) return null;
+    const out = []; applyGive(o.give, out);
+    S.choices.shift();
+    if (S.enc && S.enc.done) S.enc.done.gains.push.apply(S.enc.done.gains, out);
+    log("Chose " + o.label + ".");
     save();
-    return g;
+    return out.join(", ");
+  }
+  const chooseResource = chooseReward;
+  function encounterClose() {
+    if (!S.enc || !S.enc.done) return { ok: false, reason: "The mission is not finished" };
+    if (S.choices.length) return { ok: false, reason: "Choose your reward first" };
+    S.enc = null; save(); return { ok: true };
+  }
+
+  // ---------- Milestone 4: XP ----------
+  const XP_OPTS = ["might", "wits", "endurance", "leadership", "pathfinder"];
+  function xpInfo(what) {
+    const h = S.hero;
+    if (S.over) return { ok: false, reason: "Game over" };
+    if (reportOpen() || busy()) return { ok: false, reason: "Finish what you are doing first" };
+    if (!XP_OPTS.includes(what)) return { ok: false, reason: "Unknown" };
+    if (what === "pathfinder" && h.perks.pathfinder) return { ok: false, reason: "Already unlocked" };
+    if (h.xp < R.xpCost) return { ok: false, reason: "Needs " + R.xpCost + " XP" };
+    return { ok: true };
+  }
+  function spendXP(what) {
+    const i = xpInfo(what); if (!i.ok) return i;
+    const h = S.hero; h.xp -= R.xpCost;
+    if (what === "pathfinder") { h.perks.pathfinder = true; log("Unlocked Pathfinder: rough terrain costs no extra AP (−" + R.xpCost + " XP)."); }
+    else {
+      h.stats[what] += 1;
+      if (what === "endurance") {
+        h.waterMax += 1; h.foodMax += 1; h.fatigueMax += 1; h.water += 1; h.food += 1;
+        h.apMax = h.stats.endurance >= 4 ? R.apEndurance4 : R.apBase;
+      }
+      log("Raised " + STAT_LABEL[what] + " to " + h.stats[what] + " (−" + R.xpCost + " XP).");
+    }
+    save(); return { ok: true };
   }
 
   // ---------- Milestone 2: the turn loop ----------
@@ -271,7 +514,7 @@ window.HCGame = (function () {
   }
 
   function endTurn() {
-    if (S.over || S.pendingChoice || reportOpen()) return null;
+    if (S.over || busy() || reportOpen()) return null;
     const ended = S.turn;
     const attacks = kingAttack();
     const report = { turn: ended + 1, ended, attacks, upkeep: null, open: true };
@@ -305,6 +548,7 @@ window.HCGame = (function () {
     const h = S.hero, s = structHere();
     if (S.over) return { ok: false, reason: "Game over" };
     if (reportOpen()) return { ok: false, reason: "Finish the turn report first" };
+    if (busy()) return { ok: false, reason: "Finish the mission first" };
     if (!s) return { ok: false, reason: "You can only rest at your home town, a town or a campsite" };
     if (h.ap < R.restAP) return { ok: false, reason: "Resting needs " + R.restAP + " AP" };
     return { ok: true, kind: s };
@@ -322,7 +566,7 @@ window.HCGame = (function () {
   // ---------- Milestone 3: the shop ----------
   // Towns (home town included) sell everything; campsites sell only water and food.
   function shopKind() {
-    if (S.over || reportOpen()) return null;
+    if (S.over || reportOpen() || busy()) return null;
     const s = structHere();
     return s === "camp" ? "camp" : s ? "town" : null;
   }
@@ -446,7 +690,9 @@ window.HCGame = (function () {
 
   return {
     newGame, load, save, hasSave, clearSave, get state() { return S; }, hero, neighbors, isAdjacent,
-    moveInfo, move, attemptInfo, attempt, chooseResource, endTurn, beginTurn, setPick, restInfo, rest, shopKind, buySupply, inn, hireInfo, hire, gearOffer, buyGear, marketSell, marketBuy, hiredHere, witsTotal, playerColor, structHere, BUYABLE, useInfo, use, defenseInfo, upkeepPreview, reportOpen, combatMight, leadershipCap, fatiguePenalty, exhausted, ownedCount,
-    _forceDice(arr) { forced.push.apply(forced, arr); }
+    moveInfo, move, attemptInfo, encounterStart, encounterView, encounterChoose, fightRoll, fightRetreat, encounterClose, chooseReward, chooseResource, busy, xpInfo, spendXP, XP_OPTS, chance, statVal, endTurn, beginTurn, setPick, restInfo, rest, shopKind, buySupply, inn, hireInfo, hire, gearOffer, buyGear, marketSell, marketBuy, hiredHere, witsTotal, playerColor, structHere, BUYABLE, useInfo, use, defenseInfo, upkeepPreview, reportOpen, combatMight, leadershipCap, fatiguePenalty, exhausted, ownedCount,
+    _forceDice(arr) { forced.push.apply(forced, arr); },
+    _fixMission(id) { fixedMission = id || null; try { if (id) localStorage.setItem("hexconquest.test.fixMission", id); else localStorage.removeItem("hexconquest.test.fixMission"); } catch (e) { /* no storage */ } },
+    _clearDice() { forced.length = 0; }
   };
 })();

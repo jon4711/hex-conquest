@@ -18,8 +18,10 @@ const URL = 'http://127.0.0.1:8765/';
   // The M1/M2 checks below were written for a board where only the home town is yours. Milestone 3 starts you with 2 more towns and
   // 3 campsites (they produce every upkeep), so those legacy checks first strip the five extra structures ("baseline board").
   // The real Milestone 3 start is tested separately in GAME 3.
-  const strip = async () => { await p.evaluate(() => { const S = HCGame.state; Object.keys(S.tiles).forEach(k => { const t = S.tiles[k]; if (t.s && t.s !== 'home') { t.s = null; t.owner = null; } }); HCGame.save(); }); await p.reload(); await p.waitForTimeout(300); await p.click('#btn-continue'); await p.waitForTimeout(500); };
-  const fresh = async () => { await p.goto(URL); await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForTimeout(300); await p.click('#btn-new'); await p.click('#btn-begin'); await p.waitForTimeout(500); };
+  // Milestone 4 draws from a shuffled 36-card deck; the legacy checks pin every draw to E1 (the goat) so their numbers stay the same.
+  const fixE1 = () => p.evaluate(() => HCGame._fixMission('E1'));
+  const strip = async () => { await p.evaluate(() => { const S = HCGame.state; Object.keys(S.tiles).forEach(k => { const t = S.tiles[k]; if (t.s && t.s !== 'home') { t.s = null; t.owner = null; } }); HCGame.save(); }); await p.reload(); await p.waitForTimeout(300); await p.click('#btn-continue'); await p.waitForTimeout(500); await fixE1(); };
+  const fresh = async () => { await p.goto(URL); await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForTimeout(300); await p.click('#btn-new'); await p.click('#btn-begin'); await p.waitForTimeout(500); await fixE1(); };
 
   // ================= GAME 1: several full turns =================
   await fresh(); await strip();
@@ -163,7 +165,7 @@ const URL = 'http://127.0.0.1:8765/';
   await p.click('#btn-continue'); await p.waitForTimeout(500);
   const mig = await p.evaluate(() => ({ v: HCGame.state.v, soldiers: HCGame.state.tiles['0,3'].soldiers, troops: HCGame.state.tiles['0,1'].troops, pend: HCGame.state.pendingUpkeep.length }));
   const mig3 = await p.evaluate(() => { const S = HCGame.state; return { color: S.color, town: S.tiles['-2,3'].s, camp: S.tiles['3,0'].s, own: S.tiles['-2,3'].owner, weapon: S.hero.gear.weapon && S.hero.gear.weapon.n }; });
-  check('M1 save migrated all the way to v3 (colour, structures, gear)', mig.v === 3 && mig.soldiers === 0 && mig.troops === 4 && mig.pend === 0 && mig3.color === 'red' && mig3.town === 'town' && mig3.camp === 'camp' && mig3.own === 'player' && mig3.weapon === 1, [mig, mig3]);
+  check('M1 save migrated all the way to v4 (colour, structures, gear)', mig.v === 4 && mig.soldiers === 0 && mig.troops === 4 && mig.pend === 0 && mig3.color === 'red' && mig3.town === 'town' && mig3.camp === 'camp' && mig3.own === 'player' && mig3.weapon === 1, [mig, mig3]);
   await endTurn(true); await begin();
   check('migrated game plays on', (await st()).turn >= 3);
   // reload while the report is open reopens it
@@ -176,7 +178,7 @@ const URL = 'http://127.0.0.1:8765/';
   await p.reload(); await p.waitForTimeout(300);
   check('unknown save is ignored, game starts fresh cleanly', await p.isHidden('#btn-continue'));
   // ================= GAME 3: Milestone 3 — towns, camps, the shop, player colours, structure art =================
-  const newGameColor = async c => { await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForTimeout(250); await p.click('#btn-new'); await p.click('#pick-' + c); await p.click('#btn-begin'); await p.waitForTimeout(600); };
+  const newGameColor = async c => { await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForTimeout(250); await p.click('#btn-new'); await p.click('#pick-' + c); await p.click('#btn-begin'); await p.waitForTimeout(600); await fixE1(); };
   const flagAvg = () => p.evaluate(async () => {
     const img = document.getElementById('piece-0,3').querySelector('img.flag');
     if (!img.complete) await new Promise(r => { img.onload = r; });
@@ -332,7 +334,7 @@ const URL = 'http://127.0.0.1:8765/';
   });
   await p.reload(); await p.waitForTimeout(300); await p.click('#btn-continue'); await p.waitForTimeout(600);
   const m2 = await p.evaluate(() => { const S = HCGame.state; return { v: S.v, color: S.color, town: S.tiles['-2,3'].s, own: S.tiles['-2,3'].owner, home: S.tiles['0,3'].s, w: S.hero.gear.weapon.n, pieces: document.querySelectorAll('#pieces .struct').length }; });
-  check('M2 save upgraded to v3 (red, 6 structures, weapon kept)', m2.v === 3 && m2.color === 'red' && m2.town === 'town' && m2.own === 'player' && m2.home === 'home' && m2.w === 1 && m2.pieces === 6, m2);
+  check('M2 save upgraded to v4 (red, 6 structures, weapon kept)', m2.v === 4 && m2.color === 'red' && m2.town === 'town' && m2.own === 'player' && m2.home === 'home' && m2.w === 1 && m2.pieces === 6, m2);
 
   // --- screenshot: the home-town flag in all six colours ---
   const b2 = await b.newContext({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 2 });
@@ -347,6 +349,123 @@ const URL = 'http://127.0.0.1:8765/';
   await b2.close();
   require('child_process').execSync("python3 - <<'PY'\nfrom PIL import Image, ImageDraw, ImageFont\nnames=['red','white','blue','black','green','purple']\nims=[Image.open('/tmp/flag-%s.png'%n).convert('RGB') for n in names]\nw,h=ims[0].size\nsheet=Image.new('RGB',(w*3,h*2+0),(20,26,38))\nd=ImageDraw.Draw(sheet)\nf=ImageFont.load_default(size=34)\nfor i,(n,im) in enumerate(zip(names,ims)):\n    sheet.paste(im,((i%3)*w,(i//3)*h)); d.text(((i%3)*w+16,(i//3)*h+12),n.upper(),fill=(255,255,255),font=f,stroke_width=2,stroke_fill=(0,0,0))\nsheet.save('" + SHOTS3 + "03-home-town-flag-six-colours.png')\nPY");
   console.log('M3 screenshots written to ' + SHOTS3);
+
+
+  // ================= GAME 4: Milestone 4 — the mission deck, story checks, rounds, XP =================
+  const SHOTS4 = '/workspace/hex-conquest/screenshots-m4/';
+  require('fs').mkdirSync(SHOTS4, { recursive: true });
+  await newGameColor('red');
+  await p.evaluate(() => HCGame._fixMission(null));
+  const deck = await p.evaluate(() => ({ n: HCData.DECK.length, uniq: new Set(HCData.DECK).size, state: HCGame.state.deck.length, v: HCGame.state.v,
+    full: HCData.DECK.every(id => { const M = HCData.MISSIONS[id]; return M.title && M.art && M.short && M.body.length && M.nodes.start.opts.length; }),
+    tiers: HCData.DECK.reduce((a, id) => (a[HCData.MISSIONS[id].tier] = (a[HCData.MISSIONS[id].tier] || 0) + 1, a), {}) }));
+  check('deck: 36 unique missions (18 Easy / 12 Moderate / 6 Hard, as in Appendix A), each with art, short line, full rules and choices; v4 save', deck.n === 36 && deck.uniq === 36 && deck.state === 36 && deck.full && deck.v === 4 && deck.tiers.Easy === 18 && deck.tiers.Moderate === 12 && deck.tiers.Hard === 6, deck);
+  const missingArt = await p.evaluate(async () => { const bad = []; const urls = HCData.DECK.map(id => HCData.MISSIONS[id].art).concat(['assets/cards/frame-easy.webp', 'assets/cards/frame-moderate.webp', 'assets/cards/frame-hard.webp', 'assets/cards/back-mission.webp'],
+    ['action-point', 'food', 'gauge-fatigue', 'gauge-food', 'gauge-health', 'gauge-water', 'gems', 'gold', 'herbs', 'lumber', 'ore', 'stone', 'water'].map(n => 'assets/icons/' + n + '.webp'));
+    for (const u of urls) { const r = await fetch(u, { method: 'HEAD' }); if (!r.ok) bad.push(u); } return bad; });
+  check('all 36 paintings, 3 frames, the card back and 13 icons load', missingArt.length === 0, missingArt);
+  check('icons in the sidebar: gauges, AP and gold', await p.evaluate(() => document.querySelectorAll('#gauges img.ico').length === 4 && !!document.querySelector('#ap-label img.ico') && !!document.querySelector('#stats-line img.ico')));
+  // a random draw comes off the deck
+  // an unowned land tile with no card yet next to the hero; if none, the hero is first placed on an owned tile next to one
+  const free = () => p.evaluate(() => { const S = HCGame.state, h = S.hero;
+    const cand = Object.keys(S.tiles).sort().filter(k => S.tiles[k].owner === null && !S.tiles[k].mission && !HCData.TERRAIN[S.tiles[k].t].water);
+    const k = cand.find(c => HCGame.isAdjacent(h.pos, c) && HCGame.moveInfo(c).ok); if (k) return k;
+    for (const c of cand) { const n = Object.keys(S.tiles).sort().find(x => S.tiles[x].owner === 'player' && HCGame.isAdjacent(x, c)); if (n) { h.pos = n; HCGame.save(); if (HCGame.moveInfo(c).ok) return c; } }
+    return null; });
+  const topUp = () => p.evaluate(() => { const h = HCGame.state.hero; h.ap = 5; h.water = h.waterMax; h.food = h.foodMax; h.fatigue = 0; HCGame.save(); });
+  let k4 = await free(); await tap(k4); await p.waitForTimeout(900);
+  const drawn = await p.evaluate(k => ({ m: HCGame.state.tiles[k].mission, deck: HCGame.state.deck.length, title: document.getElementById('m-title').textContent }), k4);
+  check('a random card is drawn off the deck and shown in its frame', drawn.m && drawn.deck === 35 && drawn.title === (await p.evaluate(id => HCData.MISSIONS[id].title, drawn.m)), drawn);
+  await p.click('#btn-later');
+  // --- E11: a story card with a choice of checks ---
+  await p.evaluate(() => { HCGame._fixMission('E11'); const S = HCGame.state; S.hero.pos = '0,3'; S.hero.water = 3; S.hero.ap = 5; HCGame.save(); });
+  await tap('0,3'); k4 = await free(); await tap(k4); await p.waitForTimeout(900);
+  const card = await p.evaluate(() => ({ t: document.getElementById('m-title').textContent, b: document.getElementById('m-badge').textContent, s: document.getElementById('m-short').textContent, full: document.getElementById('m-text').innerText, frame: document.getElementById('m-frame').src }));
+  check('card shows title, badge and short rules; the full rules sit in the side panel', card.t === 'The Tainted Water' && card.b === 'Easy · 7' && /Wits or Endurance/.test(card.s) && /Endurance check vs 7/.test(card.full) && card.full.length > 300 && /frame-easy/.test(card.frame), card);
+  await p.click('#btn-fight'); await p.waitForTimeout(300);
+  check('attempt (−2 AP) lists the card choices with odds', (await p.isVisible('#m-opt-0')) && /Wits check vs 7/.test(await txt('#m-opt-0')) && /\/36/.test(await txt('#m-opt-1')) && (await p.isHidden('#btn-later')));
+  await p.waitForTimeout(500);
+  await p.screenshot({ path: SHOTS4 + '01-mission-card-side-panel.png' });
+  await force([6, 5]); await p.click('#m-opt-0'); await p.waitForTimeout(400);
+  s = await st();
+  check('Wits check passes: tile claimed, +1 XP, Water refilled to full', s.xp === 1 && s.water === 7 && (await p.evaluate(k => HCGame.state.tiles[k].owner, k4)) === 'player' && /Success/.test(await txt('#m-banner')), s);
+  await p.click('#btn-continue-m'); await p.waitForTimeout(200);
+  check('mission modal closed after Continue', await p.isHidden('#modal-mission'));
+  // --- M1: a Moderate fight in rounds (soldiers first), save mid-fight, retreat ---
+  await p.evaluate(() => { HCGame._fixMission('M1'); const h = HCGame.state.hero; h.soldiers = 3; HCGame.save(); }); await topUp();
+  k4 = await free(); const fromK = (await st()).pos; await tap(k4); await p.waitForTimeout(900);
+  check('Moderate card in the moderate frame, badge Moderate · 10', /frame-moderate/.test(await p.getAttribute('#m-frame', 'src')) && (await txt('#m-badge')) === 'Moderate · 10');
+  await p.click('#btn-fight'); await p.waitForTimeout(300);
+  check('fight in rounds: roll button, no retreat before the first roll, +1 Fatigue', (await txt('#btn-roll')) === 'Roll round 1' && (await p.isHidden('#btn-retreat')) && (await st()).fat === 1);
+  await force([1, 1]); await p.click('#btn-roll'); await p.waitForTimeout(300);
+  s = await st(); check('round 1 miss: −1 soldier (soldiers first), Health untouched; press on or retreat', s.soldiers === 2 && s.hp === 6 && (await p.isVisible('#btn-retreat')) && /Press on/.test(await txt('#btn-roll')), s);
+  await force([1, 2]); await p.click('#btn-roll'); await p.waitForTimeout(700);
+  s = await st(); check('round 2 miss: −1 more soldier', s.soldiers === 1 && s.hp === 6, s);
+  await p.screenshot({ path: SHOTS4 + '02-multi-round-combat.png' });
+  await p.reload(); await p.waitForTimeout(300); await p.click('#btn-continue'); await p.waitForTimeout(700);
+  check('reload mid-fight: the fight reopens at round 3', (await p.isVisible('#modal-mission')) && /round 3/.test(await txt('#btn-roll')) && (await p.evaluate(() => document.querySelectorAll('.f-rounds li').length)) === 2);
+  check('actions blocked while a mission is open', (await p.evaluate(() => HCGame.moveInfo('0,3').reason)) === 'Finish the mission first' && (await p.evaluate(() => HCGame.restInfo().ok)) === false);
+  await p.click('#btn-retreat'); await p.waitForTimeout(300);
+  s = await st();
+  check('retreat: back to the tile you came from, tile unclaimed, Fatigue 2 (fight + failure)', s.pos === fromK && s.fat === 2 && (await p.evaluate(k => HCGame.state.tiles[k].owner, k4)) === null && /retreated/i.test(await txt('#m-banner')), s);
+  await p.click('#btn-continue-m');
+  check('a failed mission cannot be retried this turn', await p.evaluate(k => { HCGame.state.hero.pos = k; const r = HCGame.attemptInfo(); HCGame.state.hero.pos = HCGame.state.hero.from; return /next turn/i.test(r.reason || ''); }, k4));
+  // win in round 2
+  await p.evaluate(() => { HCGame._fixMission('M1'); HCGame.state.hero.soldiers = 2; HCGame.save(); }); await topUp();
+  k4 = await free(); await tap(k4); await p.waitForTimeout(900);
+  const g0 = (await st()).gold;
+  await p.click('#btn-fight'); await force([1, 1]); await p.click('#btn-roll'); await p.waitForTimeout(200); await force([6, 6]); await p.click('#btn-roll'); await p.waitForTimeout(300);
+  s = await st(); const m1res = await p.evaluate(() => HCGame.state.enc.done);
+  check('M1 won in round 2: round-1 miss cost a soldier, +2 XP, camp gold +3, tile claimed', m1res.losses.includes('Round 1: −1 soldier') && s.xp === 3 && s.gold === g0 + 3 && (await p.evaluate(k => HCGame.state.tiles[k].owner, k4)) === 'player', [s, m1res]);
+  await p.click('#btn-continue-m');
+  // --- H4: Hard losses (2 per miss), armor budget per fight, spill into Health ---
+  await p.evaluate(() => { HCGame._fixMission('H4'); const h = HCGame.state.hero; h.soldiers = 1; h.gear.armor = { n: 1 }; h.health = 6; HCGame.save(); }); await topUp();
+  k4 = await free(); await tap(k4); await p.waitForTimeout(900);
+  await p.click('#btn-fight'); await p.waitForTimeout(200);
+  check('H4 has a fight and a walk-away option, fight costs 2 per miss', /2 soldiers/.test(await txt('#m-opt-0')) && /Walk away/.test(await txt('#m-opt-1')));
+  await p.click('#m-opt-0'); await p.waitForTimeout(200);
+  await force([1, 1]); await p.click('#btn-roll'); await p.waitForTimeout(200);
+  s = await st(); check('Hard miss 1: armor blocks 1 loss, the other costs the soldier', s.soldiers === 0 && s.hp === 6 && /Armor blocked 1 loss/.test(await txt('.f-rounds')), s);
+  await force([1, 1]); await p.click('#btn-roll'); await p.waitForTimeout(200);
+  s = await st(); check('Hard miss 2: armor spent for this fight, no soldiers: −2 Health', s.hp === 4, s);
+  await force([6, 6]); await p.click('#btn-roll'); await p.waitForTimeout(300);
+  for (let i = 0; i < 2 && !(await p.isVisible('#btn-choose-weapon')); i++) { if (await p.isVisible('#m-choice-btns button')) { await p.click('#m-choice-btns button'); await p.waitForTimeout(150); } } // a Mountain/Desert asks for its resource first
+  check('H4 won: the artifact asks for a slot, Continue waits for the choice', (await p.isVisible('#btn-choose-weapon')) && (await p.isDisabled('#btn-continue-m')));
+  await p.click('#btn-choose-weapon'); await p.waitForTimeout(200);
+  s = await st(); check('artifact equipped as a +2 Might weapon, +3 XP', (await p.evaluate(() => HCGame.state.hero.gear.weapon.n)) === 2 && s.xp === 6 && (await p.isEnabled('#btn-continue-m')), s);
+  await p.click('#btn-continue-m');
+  // walk away
+  await p.evaluate(() => HCGame._fixMission('H4')); await topUp();
+  k4 = await free(); await tap(k4); await p.waitForTimeout(900);
+  await p.click('#btn-fight'); await p.click('#m-opt-1'); await p.waitForTimeout(200);
+  s = await st(); check('walk away: no loss, the mission stays on the tile, AP spent', s.ap === 1 && (await p.evaluate(k => HCGame.state.tiles[k].mission, k4)) === 'H4' && /walked away/i.test(await txt('#m-banner')), s);
+  await p.click('#btn-continue-m');
+  // --- XP screen ---
+  await p.waitForTimeout(200);
+  check('Spend XP button appears with 6 XP', /Spend XP/.test(await txt('#btn-xp')));
+  await p.click('#btn-xp'); await p.waitForTimeout(300);
+  await p.screenshot({ path: SHOTS4 + '03-xp-screen.png' });
+  const might0 = await p.evaluate(() => HCGame.state.hero.stats.might);
+  await p.click('#xp-might'); await p.click('#xp-pathfinder'); await p.waitForTimeout(200);
+  const xp = await p.evaluate(() => ({ xp: HCGame.state.hero.xp, m: HCGame.state.hero.stats.might, pf: HCGame.state.hero.perks.pathfinder, dis: document.getElementById('xp-wits').disabled }));
+  check('XP: 3 XP → +1 Might, 3 XP → Pathfinder, then nothing affordable', xp.xp === 0 && xp.m === might0 + 1 && xp.pf === true && xp.dis, xp);
+  await p.click('#btn-xp-close');
+  const pf = await p.evaluate(() => { const S = HCGame.state, h = S.hero; h.ap = 5; const k = Object.keys(S.tiles).find(k => HCGame.isAdjacent(h.pos, k) && HCData.TERRAIN[S.tiles[k].t].rough && HCGame.moveInfo(k).ok);
+    if (!k) return null; const a = HCGame.moveInfo(k).ap; h.perks.pathfinder = false; const b = HCGame.moveInfo(k).ap; h.perks.pathfinder = true; return { k, a, b }; });
+  check('Pathfinder: rough terrain costs no extra AP', !pf || pf.b - pf.a === 1, pf);
+  // --- a Milestone 3 save is upgraded to Milestone 4 ---
+  await p.evaluate(() => {
+    const S = JSON.parse(localStorage.getItem('hexconquest.save.v1')); S.v = 3; delete S.deck; delete S.choices; delete S.enc; delete S.recruits; delete S.hero.perks; delete S.hero.blessing; delete S.hero.from;
+    S.pendingChoice = { tile: S.hero.pos, options: ['stone', 'gold'] };
+    localStorage.setItem('hexconquest.save.v1', JSON.stringify(S));
+  });
+  await p.reload(); await p.waitForTimeout(300); await p.click('#btn-continue'); await p.waitForTimeout(700);
+  const m3 = await p.evaluate(() => { const S = HCGame.state, used = new Set(Object.values(S.tiles).filter(t => t.mission).map(t => t.mission)).size; return { v: S.v, deck: S.deck.length, used, ch: S.choices.length, perks: !!S.hero.perks }; });
+  check('M3 save upgraded to v4: deck rebuilt without placed cards, old resource choice kept', m3.v === 4 && m3.deck === 36 - m3.used && m3.ch === 1 && m3.perks, m3);
+  check('the carried-over choice is offered on load', await p.isVisible('#btn-choose-stone'));
+  await p.click('#btn-choose-stone'); await p.waitForTimeout(200);
+  check('choice resolved, modal closes', (await p.isHidden('#modal-mission')) && (await p.evaluate(() => HCGame.state.hero.stock.stone)) >= 1);
+  console.log('M4 screenshots written to ' + SHOTS4);
 
   await p.setViewportSize({ width: 1280, height: 720 }); await p.waitForTimeout(200);
   console.log('console errors/warnings:', JSON.stringify(errs));

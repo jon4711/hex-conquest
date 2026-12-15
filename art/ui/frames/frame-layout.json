@@ -1,0 +1,95 @@
+{
+  "print": {
+    "template": "The Game Crafter tarot card",
+    "dpi": 300,
+    "canvas_px": [
+      900,
+      1500
+    ],
+    "bleed_in": 0.125,
+    "bleed_px": 38,
+    "trim_px": [
+      38,
+      38,
+      862,
+      1462
+    ],
+    "trim_in": [
+      2.75,
+      4.75
+    ],
+    "safe_inset_from_canvas_edge_px": 75,
+    "safe_px": [
+      75,
+      75,
+      825,
+      1425
+    ],
+    "safe_in": [
+      2.5,
+      4.5
+    ],
+    "note": "Upload size is 900x1500 px including 1/8 in bleed on every side. Trim is 825x1425 px (2.75x4.75 in). Safe area is 75 px in from the canvas edge. Boxes below are [left, top, right, bottom]."
+  },
+  "mission": {
+    "size": [
+      900,
+      1500
+    ],
+    "art_window": [
+      109,
+      356,
+      790,
+      1256
+    ],
+    "title_banner": [
+      118,
+      72,
+      783,
+      188
+    ],
+    "difficulty_badge": [
+      258,
+      226,
+      642,
+      346
+    ],
+    "rules_panel": [
+      113,
+      1291,
+      787,
+      1430
+    ]
+  },
+  "rare": {
+    "size": [
+      900,
+      1500
+    ],
+    "art_window": [
+      161,
+      414,
+      736,
+      1191
+    ],
+    "title_banner": [
+      161,
+      184,
+      738,
+      306
+    ],
+    "type_banner": [
+      246,
+      340,
+      642,
+      384
+    ],
+    "rules_panel": [
+      158,
+      1233,
+      741,
+      1359
+    ]
+  },
+  "note": "Coordinates are [left, top, right, bottom] in pixels of the 900x1500 exported frame. The art window is transparent: draw the painting behind the frame. Paintings are 3:4. Scale to COVER the window; both windows are within about 1.5% of 3:4, so almost nothing is cropped. Frames contain no text. The on-card rules panel is small and can hold a short version; the full rules text can go in a panel beside the card. All six card images (three mission frames, rare-item frame, two backs) are 900x1500."
+}

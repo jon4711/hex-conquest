@@ -75,7 +75,8 @@ window.HCData = (function () {
     kingAttackBonus: 3, emptyDefense: 4, ringTroops: 4, refillEveryTurns: 2, // king rolls 1d6+3; empty tile defends 4; ring refills every 2 turns
     heroAloneLosesHealth: true, herbHeal: 2,
     // Milestone 3: the town shop (all prices in whole gold, straight from the rulebook)
-    structureDefense: 2,                                   // any tile with a structure (home town, town, campsite) is +2 harder to take
+    structureDefense: 2,
+    xpCost: 3,                                             // Milestone 4: 3 XP raises a stat by 1 or unlocks Pathfinder                                   // any tile with a structure (home town, town, campsite) is +2 harder to take
     shop: { water: 1, food: 1, herbs: 2, inn: 2, soldier: 3, hirePerTownPerTurn: 2, sellOldGear: 1, marketSell: 1, marketGemSell: 3, marketBuy: 2 }
   };
 

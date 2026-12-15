@@ -112,7 +112,7 @@
 
   // ---- Game screen ----
   function showOver() { $("over-cause").textContent = G.state.deathCause || ""; overlay("modal-over", true); }
-  function enterGame() { show("game"); buildBoard(); render(); if (G.reportOpen()) showReport(); else if (G.state.over) showOver(); }
+  function enterGame() { show("game"); buildBoard(); render(); if (G.reportOpen()) showReport(); else if (G.state.over) showOver(); else if (G.busy()) openMission(); }
 
   function buildBoard() {
     const S = G.state, board = $("board");
@@ -155,7 +155,7 @@
       selected = null;
       render();
       if (res.event && res.event.kind === "swamp") toast("Swamp check: " + res.event.total + " vs 7 — " + (res.event.pass ? "no sickness" : "+1 Fatigue"));
-      if (res.mission) setTimeout(() => openMission(), 420);
+      if (res.mission) { flipNext = true; setTimeout(() => openMission(), 420); }
     } else {
       selected = (selected === k || k === S.hero.pos) ? null : k;
       render();
@@ -215,16 +215,19 @@
     // sidebar
     $("side-portrait").src = H.portrait; $("side-name").textContent = H.name; $("side-class").textContent = H.cls; $("side-turn").textContent = S.turn;
     $("ap-pips").innerHTML = pips(h.ap, h.apMax);
+    $("ap-label").innerHTML = ico("action-point") + "Action points";
     $("gauges").innerHTML = gauge("water", "Water", h.water, h.waterMax, h.water <= 1) + gauge("food", "Food", h.food, h.foodMax, h.food <= 1) +
       gauge("fatigue", "Fatigue", h.fatigue, h.fatigueMax, h.fatigue >= R.fatiguePenaltyAt) + gauge("health", "Health", h.health, h.healthMax, h.health <= 2);
     const tb = h.gear.trinket, lead = G.leadershipCap() - 3;
     $("stats-line").innerHTML = "Might <b>" + h.stats.might + "</b> (+" + h.weaponMight + " weapon) · Wits <b>" + G.witsTotal() + "</b>" + (tb && tb.kind === "wits" ? " (+" + tb.n + ")" : "") + " · Endurance <b>" + h.stats.endurance +
-      "</b> · Leadership <b>" + lead + "</b>" + (tb && tb.kind === "leadership" ? " (+" + tb.n + ")" : "") + "<br>Armor <b>" + (h.gear.armor ? "blocks " + h.gear.armor.n : "none") + "</b> · Trinket <b>" + (tb ? "+" + tb.n + " " + (tb.kind === "wits" ? "Wits" : "Leadership") : "none") + "</b><br>XP <b>" + h.xp + "</b> · Gold <b>" + h.gold + "</b> · Soldiers <b>" + h.soldiers + "</b> · Tiles owned <b>" + G.ownedCount() + "</b>" +
-      (G.fatiguePenalty() ? ' · <span class="bad">−1 on rolls (tired)</span>' : "");
+      "</b> · Leadership <b>" + lead + "</b>" + (tb && tb.kind === "leadership" ? " (+" + tb.n + ")" : "") + "<br>Armor <b>" + (h.gear.armor ? "blocks " + h.gear.armor.n : "none") + "</b> · Trinket <b>" + (tb ? "+" + tb.n + " " + (tb.kind === "wits" ? "Wits" : "Leadership") : "none") + "</b><br>XP <b>" + h.xp + "</b>" + (h.perks && h.perks.pathfinder ? " · Pathfinder" : "") + " · Gold " + ico("gold") + "<b>" + h.gold + "</b> · Soldiers <b>" + h.soldiers + "</b> · Tiles owned <b>" + G.ownedCount() + "</b>" +
+      (G.fatiguePenalty() ? ' · <span class="bad">−1 on rolls (tired)</span>' : "") +
+      (h.xp >= R.xpCost && !S.over ? ' <button id="btn-xp" class="chip use xp-btn">Spend XP</button>' : ' <button id="btn-xp" class="chip xp-btn ghosty">XP</button>');
+    $("btn-xp").onclick = () => { if (G.busy()) { openMission(); return; } openXP(); };
     const stock = Object.keys(h.stock).filter(r => h.stock[r] > 0).map(r => {
       const use = ({ food: "eat +1 Food", water: "drink +1 Water", herbs: "use: +" + R.herbHeal + " Health" })[r];
-      if (use && G.useInfo(r).ok) return '<button class="chip use" data-use="' + r + '">' + D.RES_LABEL[r] + " " + h.stock[r] + " · " + use + "</button>";
-      return '<span class="chip">' + D.RES_LABEL[r] + " " + h.stock[r] + "</span>";
+      if (use && G.useInfo(r).ok) return '<button class="chip use" data-use="' + r + '">' + resIco(r) + D.RES_LABEL[r] + " " + h.stock[r] + " · " + use + "</button>";
+      return '<span class="chip">' + resIco(r) + D.RES_LABEL[r] + " " + h.stock[r] + "</span>";
     });
     $("stock").innerHTML = stock.length ? stock.join("") : '<span class="muted small">Stockpile: empty</span>';
     document.querySelectorAll("#stock .use").forEach(b => b.onclick = () => { G.use(b.dataset.use); render(); });
@@ -292,7 +295,7 @@
     if (here && t.mission && t.owner !== "player") {
       const ai = G.attemptInfo();
       html += "<div>Mission: <b>" + D.MISSIONS[t.mission].title + "</b>" + (ai.ok ? "" : ' — <span class="bad">' + ai.reason + "</span>") + "</div>" +
-        '<button id="btn-open-mission" class="primary">' + (ai.ok ? "Attempt mission (2 AP)" : "View mission") + "</button>";
+        '<button id="btn-open-mission" class="primary">' + (G.busy() ? "Back to the mission" : ai.ok ? "Attempt mission (2 AP)" : "View mission") + "</button>";
     }
     if (t.owner === "king" && t.ring === 1) html += '<div class="bad">Ring troops: ' + t.troops + ". Each turn it attacks your tiles next to it.</div>";
     if (t.owner === "player") {
@@ -314,53 +317,171 @@
   }
 
   function pips(n, max) { let s = ""; for (let i = 0; i < max; i++) s += '<div class="pip' + (i < n ? " on" : "") + '"></div>'; return s; }
-  function gauge(cls, label, n, max, warn) { return '<div class="gauge ' + cls + (warn ? " warn" : "") + '"><span class="label">' + label + '</span><div class="pips">' + pips(n, max) + '</div><span class="num">' + n + "/" + max + "</span></div>"; }
+  function gauge(cls, label, n, max, warn) { return '<div class="gauge ' + cls + (warn ? " warn" : "") + '"><span class="label">' + ico("gauge-" + cls) + label + '</span><div class="pips">' + pips(n, max) + '</div><span class="num">' + n + "/" + max + "</span></div>"; }
+  const RES_ICON = { lumber: "lumber", stone: "stone", ore: "ore", food: "food", water: "water", herbs: "herbs", gems: "gems", gold: "gold" };
+  function ico(name, cls) { return '<img class="ico' + (cls ? " " + cls : "") + '" src="assets/icons/' + name + '.webp" alt="">'; }
+  function resIco(r) { return RES_ICON[r] ? ico(RES_ICON[r]) : ""; }
   function escapeHtml(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
 
-  // ---- Mission modal ----
+  // ---- Mission modal (Milestone 4: framed card + full rules panel + encounter flow) ----
+  let flipNext = false;
+  const TIER_FRAME = { Easy: "assets/cards/frame-easy.webp", Moderate: "assets/cards/frame-moderate.webp", Hard: "assets/cards/frame-hard.webp" };
+  function rulesHtml(M) {
+    const lines = M.body.map(l => {
+      let s = escapeHtml(l);
+      s = s.replace(/^(Resolution:|Options:|Setup:|Success:|Failure[^:]*:|Step \d+ —[^.:]*[.:]|Option [A-Z][^:]*:|If [^:]{1,40}:|\d\.\s[^.:]{1,60}[.:])/, "<b>$1</b>");
+      return "<p>" + s + "</p>";
+    }).join("");
+    return '<p class="mp-flavor">' + escapeHtml(M.flavor || "") + "</p>" + lines;
+  }
+  function oddsTxt(o) {
+    if (!o) return "";
+    if (o.chance >= 36) return "auto-success (" + (o.mod >= 0 ? "+" : "") + o.mod + ")";
+    if (o.chance <= 0) return "2d6 " + (o.mod >= 0 ? "+" : "−") + Math.abs(o.mod) + " · cannot reach it";
+    return "2d6 " + (o.mod >= 0 ? "+" : "−") + Math.abs(o.mod) + " · need " + o.need + "+ on the dice · " + o.chance + "/36";
+  }
+  function setDice(d, animate) {
+    const d1 = $("die1"), d2 = $("die2"); if (!d1) return;
+    d1.textContent = d ? d[0] : "?"; d2.textContent = d ? d[1] : "?";
+    if (animate) [d1, d2].forEach(x => { x.classList.remove("rolling"); void x.offsetWidth; x.classList.add("rolling"); });
+  }
+  function trailHtml(trail) {
+    const rows = trail.filter(s => s.kind === "check" || s.kind === "cost").map(s => {
+      if (s.kind === "cost") return '<li class="bad">' + s.losses.join(", ") + "</li>";
+      return '<li class="' + (s.pass ? "ok" : "bad") + '">' + escapeHtml(s.label) + " — " + s.stat + ": " + s.dice[0] + "+" + s.dice[1] + " + " + s.mod + (s.bonus ? " + 1 blessing" : "") + (s.penalty ? " − 1 tired" : "") + " = " + s.total + " vs " + s.target + (s.pass ? " ✓" : " ✗") + escapeHtml(s.note || "") + "</li>";
+    });
+    return rows.length ? '<ul class="trail">' + rows.join("") + "</ul>" : "";
+  }
+  function partyHtml(f) {
+    const h = G.state.hero;
+    return '<div class="f-party">' + ico("gauge-health") + "Health <b>" + h.health + "/" + h.healthMax + "</b> · Soldiers <b>" + (f.noSoldiers ? "sit this out" : h.soldiers) + "</b>" +
+      (f.sheriff ? " · Sheriff’s men <b>" + f.sheriff + "</b>" : "") + (h.gear.armor ? " · Armor blocks left <b>" + f.armorLeft + "</b>" : "") + "</div>";
+  }
   function openMission() {
-    const S = G.state, t = S.tiles[S.hero.pos];
-    if (!t.mission) return;
+    const S = G.state, e = S.enc, k = e ? e.tile : S.hero.pos, t = S.tiles[k];
+    if (!e && S.choices.length) { renderChoicesOnly(); return; }
+    if (!t || !t.mission) return;
     const M = D.MISSIONS[t.mission];
-    $("m-tier").textContent = M.tier + " · " + M.challenge; $("m-type").textContent = M.type;
-    $("m-art").src = M.art; $("m-title").textContent = M.title;
-    $("m-text").textContent = M.text; $("m-res").textContent = M.resolution; $("m-succ").textContent = M.success; $("m-fail").textContent = M.failure;
-    const might = G.combatMight(), sold = Math.min(S.hero.soldiers, G.leadershipCap()), pen = G.fatiguePenalty();
-    const bonus = might + sold - pen;
-    const need = Math.max(2, M.challenge - bonus);
-    const ways = [0,0,0,0,0,0,0,0,0,0,0,0,0]; for (let a = 1; a <= 6; a++) for (let b = 1; b <= 6; b++) ways[a + b]++;
-    let hits = 0; for (let s = need; s <= 12; s++) hits += ways[s];
-    $("m-odds").textContent = "You roll 2d6 + " + bonus + " (Might " + might + (sold ? ", soldiers " + sold : "") + (pen ? ", tired −1" : "") + "). You need " + need + "+ on the dice: " + hits + " in 36 chance.";
-    const ai = G.attemptInfo();
-    $("btn-fight").disabled = !ai.ok;
-    $("m-block").textContent = ai.ok ? "" : ai.reason; $("m-block").classList.toggle("hidden", ai.ok);
-    $("m-pre").classList.remove("hidden"); $("m-post").classList.add("hidden");
+    $("m-card").style.display = "";
+    $("m-frame").src = TIER_FRAME[M.tier]; $("m-art").src = M.art;
+    $("m-title").textContent = M.title; $("m-badge").textContent = M.tier + " · " + M.challenge; $("m-short").textContent = M.short;
+    $("m-card").className = "mcard " + M.tier.toLowerCase();
+    $("m-tier").textContent = M.tier; $("m-tier").className = "chip-tier " + M.tier.toLowerCase();
+    $("m-type").textContent = M.type; $("m-ch").textContent = "Challenge " + M.challenge + " · " + M.xp + " XP";
+    $("m-name").textContent = M.id + " · " + M.title;
+    $("m-text").innerHTML = rulesHtml(M); $("m-text").scrollTop = 0;
+    const back = $("m-back");
+    back.classList.add("hidden"); back.classList.remove("flip");
+    if (flipNext) { flipNext = false; back.classList.remove("hidden"); void back.offsetWidth; back.classList.add("flip"); setTimeout(() => back.classList.add("hidden"), 900); }
+    overlay("modal-mission", true);
+    renderMission(false);
+  }
+  function hideBtns() { ["btn-fight", "btn-roll", "btn-retreat", "btn-continue-m", "btn-later"].forEach(id => $(id).classList.add("hidden")); $("m-block").classList.add("hidden"); }
+  function renderMission(animate) {
+    const S = G.state, v = G.encounterView(), act = $("m-act");
+    hideBtns();
+    if (!v) {
+      // Preview before the attempt: the card's choices with the odds.
+      const ai = G.attemptInfo(), t = S.tiles[S.hero.pos], M = D.MISSIONS[t.mission];
+      const st = M.nodes.start, c = { f: {}, t, fight: null, M };
+      const opts = st.opts.map(o => { const x = typeof o.act === "function" ? null : o.act; return "<li>" + escapeHtml(o.label) + (x && x.check ? ' <span class="muted">· ' + ({ might: "Might", wits: "Wits", endurance: "Endurance", leadership: "Leadership" })[x.check] + " check</span>" : x && x.fight ? ' <span class="muted">· combat' + (M.rounds ? " in rounds" : ", one roll") + "</span>" : "") + "</li>"; }).join("");
+      act.innerHTML = '<div class="m-prompt">Attempting costs <b>' + R.missionAP + " AP</b> and is your attempt for this turn. Your choices:</div><ul class=\"pre-opts\">" + opts + "</ul>";
+      $("btn-fight").classList.remove("hidden"); $("btn-fight").disabled = !ai.ok; $("btn-fight").textContent = "Attempt mission (" + R.missionAP + " AP)";
+      $("btn-later").classList.remove("hidden");
+      if (!ai.ok) { $("m-block").textContent = ai.reason; $("m-block").classList.remove("hidden"); }
+      return;
+    }
+    if (v.done) { renderResult(v, animate); return; }
+    if (v.fight) {
+      const f = v.fight, last = f.rolls[f.rolls.length - 1];
+      // Easy fights are one roll: roll it straight away.
+      if (f.single && f.status === "ready") { G.fightRoll(); render(); renderMission(true); return; }
+      const p = f.modParts;
+      const math = last ? last.dice[0] + " + " + last.dice[1] + " + Might " + last.might + (last.soldiers ? " + soldiers " + last.soldiers : "") + (last.sheriff ? " + sheriff " + last.sheriff : "") + (last.bonus ? " + " + last.bonus : "") + (last.penalty ? " − 1 tired" : "") + " = " + last.total + " vs " + last.target : "Ready to roll";
+      act.innerHTML = trailHtml(v.trail) +
+        '<div class="fight"><div class="f-head">⚔ ' + (f.single ? "One roll" : "Round " + (f.round + 1)) + " · need " + f.target + " · each miss costs " + f.loss + (f.loss > 1 ? " soldiers" : " soldier") + " (then Health)</div>" +
+        '<div class="dice-row"><div class="die" id="die1"></div><div class="die" id="die2"></div><div id="m-math" class="math">' + math + "</div></div>" +
+        (f.startLosses.length ? '<div class="bad small">Ambush before the fight: ' + f.startLosses.join(", ") + "</div>" : "") +
+        '<ol class="f-rounds">' + f.rolls.map(r => '<li class="' + (r.hit ? "ok" : "bad") + '">Round ' + r.round + ": " + r.total + " vs " + r.target + (r.hit ? " — hit!" : " — miss: " + r.losses.join(", ")) + "</li>").join("") + "</ol>" +
+        partyHtml(f) +
+        '<div class="f-odds">Next roll: 2d6 + Might ' + p.might + (p.soldiers ? " + soldiers " + p.soldiers : "") + (p.sheriff ? " + sheriff " + p.sheriff : "") + (p.bonus ? " + " + p.bonus : "") + (p.penalty ? " − 1 tired" : "") + " · need " + f.need + "+ on the dice · <b>" + f.chance + "/36</b></div></div>";
+      setDice(last ? last.dice : null, animate);
+      const rb = $("btn-roll"); rb.classList.remove("hidden"); rb.disabled = !f.canRoll;
+      rb.textContent = f.round === 0 ? "Roll round 1" : "Press on — roll round " + (f.round + 1);
+      if (f.canRetreat) { const r = $("btn-retreat"); r.classList.remove("hidden"); r.textContent = f.retreatTo ? "Retreat to the " + D.TERRAIN[S.tiles[f.retreatTo].t].name : "Retreat (hold this tile)"; }
+      return;
+    }
+    // Story step: prompt and options.
+    act.innerHTML = trailHtml(v.trail) + (v.prompt ? '<div class="m-prompt">' + escapeHtml(v.prompt) + "</div>" : "") +
+      '<div class="m-opts">' + v.opts.map(o => '<button class="m-opt" id="m-opt-' + o.i + '" data-i="' + o.i + '"' + (o.reason ? " disabled" : "") + '><span class="mo-label">' + escapeHtml(o.label) + "</span>" +
+        (o.desc ? '<span class="mo-desc">' + o.desc + (o.odds ? " · " + oddsTxt(o.odds) : "") + "</span>" : "") + (o.reason ? '<span class="why">' + escapeHtml(o.reason) + "</span>" : "") + "</button>").join("") + "</div>";
+    const lr = v.trail.length ? v.trail[v.trail.length - 1] : null;
+    document.querySelectorAll("#m-act .m-opt").forEach(btn => btn.onclick = () => { const r = G.encounterChoose(+btn.dataset.i); if (!r.ok) toast(r.reason); render(); renderMission(true); });
+    if (animate && lr && lr.kind === "check") toast(lr.label + ": " + lr.total + " vs " + lr.target + (lr.pass ? " — success" : " — failed"));
+  }
+  function renderResult(v, animate) {
+    const S = G.state, res = v.done, M = v.M;
+    const last = S.lastRoll;
+    const ban = res.end === "win" ? ["win", "Success! The tile is yours."] : res.end === "leave" ? ["lose", "You walked away. The mission stays on this tile."] :
+      res.retreatedTo ? ["lose", "You retreated to the " + D.TERRAIN[S.tiles[res.retreatedTo].t].name + ". The tile stays unclaimed."] : ["lose", S.over ? "You have fallen." : "Failed. The tile stays unclaimed."];
+    const fr = v.fight && v.fight.rolls.length ? v.fight.rolls[v.fight.rolls.length - 1] : null;
+    const showRoll = fr || (v.trail.length && v.trail[v.trail.length - 1].kind === "check" ? v.trail[v.trail.length - 1] : null);
+    let html = trailHtml(v.fight ? v.trail : v.trail.slice(0, -1));
+    if (showRoll) html += '<div class="dice-row"><div class="die" id="die1"></div><div class="die" id="die2"></div><div id="m-math" class="math">' +
+      (fr ? (v.fight.single ? "" : "Round " + fr.round + ": ") + fr.dice[0] + " + " + fr.dice[1] + " + Might " + fr.might + (fr.soldiers ? " + soldiers " + fr.soldiers : "") + (fr.sheriff ? " + sheriff " + fr.sheriff : "") + (fr.bonus ? " + " + fr.bonus : "") + (fr.penalty ? " − 1 tired" : "") + " = " + fr.total + " vs " + fr.target
+        : showRoll.label + " — " + showRoll.stat + ": " + showRoll.dice[0] + " + " + showRoll.dice[1] + " + " + showRoll.mod + (showRoll.bonus ? " + 1" : "") + (showRoll.penalty ? " − 1 tired" : "") + " = " + showRoll.total + " vs " + showRoll.target) + "</div></div>";
+    if (v.fight && !v.fight.single && v.fight.rolls.length > 1) html += '<ol class="f-rounds">' + v.fight.rolls.map(r => '<li class="' + (r.hit ? "ok" : "bad") + '">Round ' + r.round + ": " + r.total + " vs " + r.target + (r.hit ? " — hit!" : " — miss: " + r.losses.join(", ")) + "</li>").join("") + "</ol>";
+    html += '<div id="m-banner" class="banner ' + ban[0] + '">' + ban[1] + "</div>";
+    html += '<ul id="m-gains" class="gains">' + res.gains.map(g => '<li class="ok">' + escapeHtml(g) + "</li>").concat(res.losses.map(g => '<li class="bad">' + escapeHtml(g) + "</li>")).join("") + "</ul>";
+    html += choiceHtml();
+    $("m-act").innerHTML = html;
+    if (showRoll) setDice(showRoll.dice, animate);
+    wireChoices(() => renderMission(false));
+    const cb = $("btn-continue-m"); cb.classList.remove("hidden"); cb.disabled = S.choices.length > 0;
+  }
+  function choiceHtml() {
+    const c = G.state.choices[0]; if (!c) return "";
+    return '<div id="m-choice"><p>' + escapeHtml(c.title) + ":</p><div id=\"m-choice-btns\" class=\"row\">" + c.opts.map(o => '<button class="big" id="btn-choose-' + o.key + '" data-key="' + o.key + '">' + (RES_ICON[o.key] ? ico(RES_ICON[o.key]) : "") + escapeHtml(o.label) + "</button>").join("") + "</div></div>";
+  }
+  function wireChoices(after) { document.querySelectorAll("#m-choice-btns button").forEach(btn => btn.onclick = () => { G.chooseReward(btn.dataset.key); render(); after(); }); }
+  function renderChoicesOnly() {
+    // A reward choice left over from an older save with no open mission.
+    $("m-card").style.display = "none"; $("m-name").textContent = "Choose your reward"; $("m-text").innerHTML = ""; ["m-tier", "m-type", "m-ch"].forEach(id => $(id).textContent = "");
+    $("m-act").innerHTML = choiceHtml(); hideBtns(); wireChoices(() => { if (!G.state.choices.length) { overlay("modal-mission", false); render(); } else renderChoicesOnly(); });
     overlay("modal-mission", true);
   }
   $("btn-later").onclick = () => { overlay("modal-mission", false); render(); };
   $("btn-fight").onclick = () => {
-    const r = G.attempt();
+    const r = G.encounterStart();
     if (!r.ok) { toast(r.reason); return; }
-    $("m-pre").classList.add("hidden"); $("m-post").classList.remove("hidden");
-    const d1 = $("die1"), d2 = $("die2");
-    d1.textContent = r.dice[0]; d2.textContent = r.dice[1];
-    [d1, d2].forEach(d => { d.classList.remove("rolling"); void d.offsetWidth; d.classList.add("rolling"); });
-    $("m-math").textContent = "+ Might " + r.might + (r.soldiers ? " + soldiers " + r.soldiers : "") + (r.penalty ? " − 1 tired" : "") + " = " + r.total + "  vs " + r.target;
-    const ban = $("m-banner"); ban.textContent = r.success ? "Success! The tile is yours." : "Failed. The goat escapes.";
-    ban.className = "banner " + (r.success ? "win" : "lose");
-    $("m-gains").innerHTML = r.gains.map(g => '<li class="ok">' + g + "</li>").concat(r.losses.map(g => '<li class="bad">' + g + "</li>")).join("");
-    if (r.choice) {
-      $("m-choice").classList.remove("hidden"); $("btn-continue-m").disabled = true;
-      $("m-choice-btns").innerHTML = "";
-      r.choice.forEach(opt => {
-        const b = document.createElement("button"); b.className = "big"; b.textContent = D.RES_LABEL[opt]; b.id = "btn-choose-" + opt;
-        b.onclick = () => { const g = G.chooseResource(opt); $("m-choice").classList.add("hidden"); $("btn-continue-m").disabled = false; const li = document.createElement("li"); li.className = "ok"; li.textContent = g; $("m-gains").appendChild(li); };
-        $("m-choice-btns").appendChild(b);
-      });
-    } else { $("m-choice").classList.add("hidden"); $("btn-continue-m").disabled = false; }
-    render();
+    render(); renderMission(true);
   };
-  $("btn-continue-m").onclick = () => { overlay("modal-mission", false); render(); if (G.state.over) showOver(); };
+  $("btn-roll").onclick = () => { const r = G.fightRoll(); if (!r.ok) { toast(r.reason); return; } render(); renderMission(true); };
+  $("btn-retreat").onclick = () => { const r = G.fightRetreat(); if (!r.ok) { toast(r.reason); return; } selected = null; render(); renderMission(false); };
+  $("btn-continue-m").onclick = () => {
+    const r = G.encounterClose();
+    if (!r.ok && G.state.enc) { toast(r.reason); return; }
+    overlay("modal-mission", false); render(); if (G.state.over) showOver();
+  };
+
+  // ---- XP screen ----
+  const XP_INFO = {
+    might: ["Might", "+1 to every combat roll"], wits: ["Wits", "+1 to Wits checks"], endurance: ["Endurance", "+1 max Water, Food and Fatigue · at 3: no Fatigue for rough terrain · at 4: 5 AP a turn (from next turn)"],
+    leadership: ["Leadership", "lead 1 more soldier, +1 to Leadership checks"], pathfinder: ["Pathfinder", "ignore the extra AP for rough terrain (Forest, Hills, Mountain, Swamp)"]
+  };
+  let xpMsg = "";
+  function openXP() { xpMsg = ""; renderXP(); overlay("modal-xp", true); }
+  function renderXP() {
+    const h = G.state.hero;
+    $("xp-have").textContent = h.xp; $("xp-cost").textContent = R.xpCost;
+    $("xp-opts").innerHTML = G.XP_OPTS.map(k => {
+      const i = G.xpInfo(k), cur = k === "pathfinder" ? (h.perks.pathfinder ? "unlocked" : "locked") : "now " + h.stats[k];
+      return '<button class="xp-opt" id="xp-' + k + '"' + (i.ok ? "" : " disabled") + '><span class="xo-name">' + XP_INFO[k][0] + ' <span class="muted">· ' + cur + '</span></span><span class="xo-desc">' + XP_INFO[k][1] + "</span>" + (i.ok ? "" : '<span class="why">' + i.reason + "</span>") + '<span class="xo-cost">' + R.xpCost + " XP</span></button>";
+    }).join("");
+    $("xp-msg").textContent = xpMsg;
+    G.XP_OPTS.forEach(k => $("xp-" + k).onclick = () => { const r = G.spendXP(k); xpMsg = r.ok ? r.msg || G.state.log[0].msg : r.reason; renderXP(); render(); });
+  }
+  $("btn-xp-close").onclick = () => { overlay("modal-xp", false); render(); };
 
   // ---- Turn report: king's attack, then upkeep ----
   function showReport() {
@@ -376,12 +497,12 @@
     if (!up) { $("rep-upkeep").innerHTML = '<div class="muted">No upkeep — the game is over.</div>'; }
     else {
       let h = "";
-      up.production.forEach(p => h += '<div class="rep-row">' + escapeHtml(p) + "</div>");
+      up.production.forEach(p => { const m = Object.keys(RES_ICON).find(r => p.toLowerCase().includes((D.RES_LABEL[r] || r).toLowerCase())); h += '<div class="rep-row">' + (m ? resIco(m) : "") + escapeHtml(p) + "</div>"; });
       S.pendingUpkeep.forEach(p => {
-        h += '<div class="pickrow"><span>' + p.name + ":</span>" + p.options.map(o => '<button data-tile="' + p.tile + '" data-opt="' + o + '" class="' + (p.pick === o ? "sel" : "") + '">' + D.RES_LABEL[o] + "</button>").join("") + "</div>";
+        h += '<div class="pickrow"><span>' + p.name + ":</span>" + p.options.map(o => '<button data-tile="' + p.tile + '" data-opt="' + o + '" class="' + (p.pick === o ? "sel" : "") + '">' + resIco(o) + D.RES_LABEL[o] + "</button>").join("") + "</div>";
       });
-      if (up.gold) h += '<div class="rep-row">Home town: +' + up.gold + " Gold</div>";
-      h += '<div class="rep-row">Food ' + up.foodFrom + " → " + up.foodTo + "</div>";
+      if (up.gold) h += '<div class="rep-row">' + ico("gold") + 'Home town: +' + up.gold + " Gold</div>";
+      h += '<div class="rep-row">' + ico("gauge-food") + 'Food ' + up.foodFrom + " → " + up.foodTo + "</div>";
       up.hunger.forEach(x => h += '<div class="rep-row hit">' + x + "</div>");
       if (up.refill) h += '<div class="rep-row muted">The king’s ring is back to full strength (' + R.ringTroops + " troops each).</div>";
       if (!up.production.length && !S.pendingUpkeep.length) h = '<div class="rep-row muted">No tiles produced anything.</div>' + h;
@@ -409,16 +530,16 @@
     if (!kind) { overlay("modal-shop", false); return; }
     $("shop-title").textContent = kind === "camp" ? "Campsite shop" : t.s === "home" ? "Town shop — Home Town" : "Town shop";
     $("shop-sub").textContent = kind === "camp" ? "A campsite sells only water and food." : "Shopping and hiring are free (0 AP). Prices are in whole gold.";
-    $("shop-gold").textContent = h.gold + " gold";
+    $("shop-gold").innerHTML = ico("gold") + h.gold + " gold";
     $("shop-art").innerHTML = '<div class="shop-art-in ' + t.s + '">' + structMarkup(t.s, pc().hex) + "</div>";
-    const g = x => x + " g";
+    const g = x => ico("gold", "sm") + x + " g";
     // supplies
     let c1 = "<h3>Supplies</h3>" +
-      shopBtn("water", "", "Water refill", "back to full (" + h.water + "/" + h.waterMax + ")", g(P.water), h.water >= h.waterMax ? "Water is full" : h.gold < P.water ? "Need " + P.water + " gold" : "") +
-      shopBtn("food", "", "Food ration", "+1 Food (" + h.food + "/" + h.foodMax + ")", g(P.food), h.food >= h.foodMax ? "Food is full" : h.gold < P.food ? "Need " + P.food + " gold" : "");
+      shopBtn("water", "", ico("water") + "Water refill", "back to full (" + h.water + "/" + h.waterMax + ")", g(P.water), h.water >= h.waterMax ? "Water is full" : h.gold < P.water ? "Need " + P.water + " gold" : "") +
+      shopBtn("food", "", ico("food") + "Food ration", "+1 Food (" + h.food + "/" + h.foodMax + ")", g(P.food), h.food >= h.foodMax ? "Food is full" : h.gold < P.food ? "Need " + P.food + " gold" : "");
     if (kind === "town") {
       const ri = h.ap >= R.restAP;
-      c1 += shopBtn("herbs", "", "Healing herbs", "+" + R.herbHeal + " Health (" + h.health + "/" + h.healthMax + ")", g(P.herbs), h.health >= h.healthMax ? "Health is full" : h.gold < P.herbs ? "Need " + P.herbs + " gold" : "") +
+      c1 += shopBtn("herbs", "", ico("herbs") + "Healing herbs", "+" + R.herbHeal + " Health (" + h.health + "/" + h.healthMax + ")", g(P.herbs), h.health >= h.healthMax ? "Health is full" : h.gold < P.herbs ? "Need " + P.herbs + " gold" : "") +
         shopBtn("inn", "", "A night at the inn", "uses your 1 AP rest · Water and Food full · all Fatigue cleared", g(P.inn), !ri ? "Needs 1 AP" : h.gold < P.inn ? "Need " + P.inn + " gold" : "");
       const hi = G.hireInfo();
       c1 += "<h3>Soldiers</h3>" + shopBtn("hire", "", "Hire a soldier", "party " + h.soldiers + "/" + G.leadershipCap() + " · hired here this turn " + G.hiredHere() + "/" + P.hirePerTownPerTurn, g(P.soldier), hi.ok ? "" : hi.reason);
@@ -438,9 +559,9 @@
       c2 += '<div class="muted small">Replacing gear: sell the old piece for 1 gold, or discard it.</div>';
       c3 = "<h3>Market</h3><div class=\"slot-head\">Sell your stockpile</div>";
       const have = Object.keys(h.stock).filter(r => h.stock[r] > 0);
-      c3 += have.length ? have.map(r => shopBtn("sell", r, D.RES_LABEL[r] + " × " + h.stock[r], "sell 1", "+" + (r === "gems" ? P.marketGemSell : P.marketSell) + " g", "")).join("") : '<div class="muted">Nothing in your stockpile.</div>';
+      c3 += have.length ? have.map(r => shopBtn("sell", r, resIco(r) + D.RES_LABEL[r] + " × " + h.stock[r], "sell 1", ico("gold", "sm") + "+" + (r === "gems" ? P.marketGemSell : P.marketSell) + " g", "")).join("") : '<div class="muted">Nothing in your stockpile.</div>';
       c3 += '<div class="slot-head">Buy a resource (' + P.marketBuy + " gold each)</div><div class=\"buy-grid\">" +
-        G.BUYABLE.map(r => '<button class="shop-chip" data-act="buy" data-arg="' + r + '"' + (h.gold < P.marketBuy ? " disabled" : "") + ">" + D.RES_LABEL[r] + "</button>").join("") + "</div>";
+        G.BUYABLE.map(r => '<button class="shop-chip" data-act="buy" data-arg="' + r + '"' + (h.gold < P.marketBuy ? " disabled" : "") + ">" + resIco(r) + D.RES_LABEL[r] + "</button>").join("") + "</div>";
     } else {
       c2 = '<div class="camp-note"><h3>Rest here</h3><p>Resting at a campsite (1 AP) refills Water and Food and removes 2 Fatigue. Towns also have the inn, soldiers, gear and the market.</p></div>';
     }
@@ -483,7 +604,7 @@
   // ---- Turn and menus ----
   $("btn-end").onclick = () => {
     const S = G.state;
-    if (S.pendingChoice) { openMission(); return; }
+    if (G.busy()) { openMission(); return; }
     const go = () => { G.endTurn(); selected = null; render(); showReport(); };
     if (S.hero.ap > 0) confirmBox("End your turn?", "You still have " + S.hero.ap + " AP left.", go); else go();
   };

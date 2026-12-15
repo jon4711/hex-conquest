@@ -1,0 +1,175 @@
+# Hex conquest game (working title TBD) — design notes (append-only)
+
+## 2026-12-03 — Jon's original pitch
+- "D&D meets Catan and Risk." Single or multiplayer.
+- Board: 37 hexes in a large hexagon (rings 1+6+12+18). Center hex = tyrant king's fortress.
+- Phase 1 (setup): players take turns placing hex tiles anywhere; each player's FIRST tile is their start/home town. Tactical: block rivals (e.g., rough terrain in front of them) or grab good resources.
+- Each tile = a resource + a challenge.
+- Water: vital for movement (move 1 tile at a time; run out of water -> stranded and can die), but water tiles can't be crossed without a boat.
+- After all tiles are laid: each player places 2 more towns + 3 campsites. Towns and camps let you rest and refill stats (water, hunger, fatigue); towns also let you buy things.
+- Phase 2 (play): each tile has a story/mission to overcome to claim it (simple to complex, e.g., kill the garden-eating mountain goat; lead 10 soldiers from the sheriff against bandits).
+- Claimed tiles give resources: lumber (houses, boats), water (mobility), stone (your own fortress), soldiers. Sometimes a hero joins you.
+- Win (default): overthrow the king AND control the majority of tiles. Alt modes: game ends when someone becomes king, or when someone controls all tiles.
+- Related bookmark: AI dungeon master idea (TV cast co-op). Not pixel art for D&D-style projects.
+
+## 2026-12-03 — Jon's answers (round 1)
+1. Tiles are DRAFTED by hand (forces players into a strategy).
+2. Missions: both. Simple ones (goat) = combat dice roll. Complex ones = a series of choices (e.g., whether a hero joins you).
+3. PvP: yes, direct conflict. Also temporary alliances, trading, and bargaining between players.
+4. King: fixed boss. Troops occupy the 6 tiles surrounding the center; they are replaced every other turn. To neutralize, take all 6 essentially at once, OR punch through 1-2 of them with a focused force to reach the king.
+5. Player = hero with stats; amassed soldiers act as separate units under the player's orders (hero on one side of the map, a unit taking tiles elsewhere).
+6. Format: digital first, castable to TV (likely "castle" = castable). Physical version someday.
+
+## 2026-12-03 — Jon's answers (round 2)
+1. Drafting: pass hands, ALTERNATING between players, until all 36 selectable tiles are laid (only the center king's fortress is fixed). The king's 6-ring tiles are chosen/placed by players like any other; they're just occupied by the king's troops.
+2. Action points + survival costs: approved. Moving through tiles you control costs about half the resources.
+3. Hero vs units: only the hero does complex story missions; units are a force multiplier — the hero can't take a city alone.
+
+## 2026-12-03 — Jon's answers (round 3)
+- Holding tiles: approved (unguarded claimed tiles are easier for rivals to take).
+- Building: approved (lumber -> boats/houses, stone -> fortress). More terrain-specific resources still to be designed.
+- Multiplayer: couch co-op is fine; build SINGLE-PLAYER first (vs AI rivals), since Jon may not have players initially.
+
+## 2026-12-03 — Jon's answers (round 4)
+- Solo mode needs NO AI rival: the board itself is the opponent (every tile has its own unique challenge). Solo = you vs the board and the king.
+- Terrains approved: Forest (lumber), Mountain (stone + ore), Lake/River (water; boat to cross), Plains/Farmland (food), Hills (soldiers/recruits), Desert/Badlands (gold/gems; drains water), Swamp (herbs/medicine; sickness), Ruins (hero/artifact chance; hardest story missions).
+
+## 2026-12-03 — Solo setup rule
+- Solo draft: draw 6 tiles at a time; all 6 must be placed before drawing the next 6 (36 tiles = 6 hands). Solo pressure mechanic (turn limit vs. growing king) still open.
+
+## 2026-12-03 — Solo pressure rule
+- At the end of each turn, the king's ring troops attack any player-owned tiles adjacent to the ring. Goal: force the player to build a large army before approaching; the final showdown must be deliberate and strategic.
+
+## 2026-12-04 — Hero system (approved, keep SIMPLE)
+- Design principle: keep everything as simplified as possible; lots of systems already.
+- Survival gauges: Water (movement; 0 = stranded, lose health), Food (drains per turn; low = weaker rolls), Fatigue (rises with moving/fighting; max = must rest/lose actions), Health (fights/hazards; herbs heal; 0 = run over or respawn at home at a cost — TBD).
+- Core stats: Might (combat + leading soldiers), Wits (story missions/choices), Endurance (bigger gauges, less terrain fatigue), Leadership (soldier cap + bonus).
+- Growth: XP from tiles/missions -> raise stats or unlock perks (e.g., Pathfinder).
+- Gear: weapon, armor, trinket slots (towns, ruins).
+- Classes lean strategy: Warrior (Might), Ranger (Endurance), Diplomat (Wits), Commander (Leadership).
+- Hero selection: pre-made heroes to choose from + a make-your-own hero option.
+
+## 2026-12-04 — Pre-made heroes
+- Approved for now (placeholders; Jon may rename): Bram Ironhide (Warrior, better start weapon, wins combat ties), Sela Thornwalk (Ranger, cheaper forest/hill movement), Corwin Vale (Diplomat, heroes more likely to join), Marta Greystone (Commander, starts with 3 soldiers).
+- Plan: one male + one female hero per class = 8 pre-made heroes. Make-your-own = class + name + portrait + a few bonus stat points.
+
+## 2026-12-04 — Combat (approved as placeholder; tune in playtesting)
+- Hero rolls 2d6 + Might; +1 per soldier (up to Leadership cap). Unit without hero: 1d6 + soldier count.
+- Challenge numbers: Easy 7, Medium 10, Hard 14, City/fortress 16+ (min 5 soldiers). King ~20; +2 per ring tile held.
+- Win: claim tile, resources, XP, loot. Defending: stationed soldiers roll; empty tiles fall. Ring tiles hard (14+), refresh every other turn, attack adjacent player tiles each end of turn.
+- Light terrain mods: defenders +1 in forest/hills/mountains; attackers -1 crossing river by boat.
+- Jon's rule: losses come out of SOLDIERS before hero HEALTH (army wears down mid-fight; enables tactical retreat). Hero takes health damage only once no soldiers are left (or when fighting alone).
+- Rounds: medium+ fights resolve in rounds; each missed round costs soldiers; between rounds the player may press on or retreat to an adjacent controlled tile. Easy fights stay a single roll.
+
+## 2026-12-04 — Art style
+- Reuse Kindred Codes hex tiles wherever possible. Other art in a similar illustrated style (not pixel art).
+- Kindred Codes tile coverage (concept-art/tiles): Mountain=mountain; Lake/River=pond (no river yet); Plains=plains/meadow; Desert/Badlands=desert, badlands; Swamp=marsh. MISSING: Forest, Hills, Ruins, king's fortress (center). Extra KC tiles available: beach, canyon, hot-springs, lava-fields, storm-coast, volcano, wildfire-prairie.
+
+## 2026-12-04 — Buildings & structures (proposed list + Jon's changes)
+- Proposed: Campsite (3 free at setup; rest only), Town (home + 2 at setup; rest + shop/hire), House (lumber; soldier cap/recruits), Boat (lumber), Watchtower (lumber+stone; +2 defense to tile and neighbors), Fortress (lots of stone+ore; big defense, full heal, recruits), Mine/Lumber camp (doubles a tile's output).
+- Jon: BOAT carries only the hero's party across water, NOT attached soldiers.
+- Jon: add BRIDGE — built on a water tile; allows unimpeded movement across water for soldiers/armies.
+- Open: can enemies destroy buildings, or do they change owner when a tile falls?
+- Jon: captured buildings SWITCH to the new owner (not destroyed). Any tile with any structure is harder to take than a plain tile (suggested: +2 defense per structure tile; watchtower/fortress stack their own bonuses).
+- Bridge suggestion: costs lumber + stone; whoever holds the water tile can use it.
+- Approved: structure tiles get flat +2 defense; watchtower/fortress bonuses stack on top. Buildings list approved with Jon's boat/bridge changes.
+
+## 2026-12-04 — Action points (approved)
+- Hero: 4 AP/turn. Detached soldier units: 2 AP/turn each.
+- Move into uncontrolled tile: 1 AP. Owned tiles: 1 AP buys up to 2 owned-tile moves; moving only 1 still costs a full AP (whole numbers only — Jon).
+- Rough terrain (forest, hills, mountain, swamp): +1 AP to enter.
+- Mission/attack: 2 AP. Build: 1 AP + resources. Rest in town/camp: 1 AP (refills water, food, fatigue). Shopping/hiring: free in town.
+- Survival drain: 1 water per AP spent moving; food -1 at end of each turn; fatigue +1 per fight and per rough tile entered.
+- Stat bonus idea: high Endurance grants +1 AP at a threshold; Ranger perk cheapens rough terrain.
+
+## 2026-12-04 — Ownership visuals & player colors
+- Digital: an owned tile's hex BORDER turns the owner's color (physical version would use a flag).
+- Before setup, each player picks a color. Up to 6 players: red, white, blue, black, green, purple.
+- Open: color for the king's troops/ring (should differ from all 6 — e.g., gold).
+- Border style: soft glow rising as a short, low wall of light along each owned tile's edges (Jon corrected: "light wall", not an animated light walk). King color still open (gold suggested).
+- King's troops/ring color: GOLD (approved).
+
+## 2026-12-04 — Missions
+- 36 pre-written missions, one per selectable tile: 18 easy, 12 moderate, 6 hard.
+- Assigned by card draw (deck of mission cards). Open: draw timing (when tile is placed vs first entered) and whether missions are terrain-specific.
+- Approved: mission card drawn when the player FIRST ENTERS a tile (surprise). Single shuffled deck; missions written to fit any terrain.
+- 2026-12-04: Jon approved the 36-card mission draft (/workspace/hex-conquest/missions-draft.md) as-is.
+
+## Town Shop (approved 2026-12-04)
+Shopping is free (0 AP). All prices are whole gold.
+- Supplies: Water refill to full 1g; Food ration (+1 Food) 1g; Healing herbs (+2 Health) 2g; Inn night 2g (clears all Fatigue, uses the 1 AP rest).
+- Soldiers: 3g each, max 2 hired per town per turn.
+- Gear (2 tiers): Weapon +1 Might 5g / +2 Might 10g. Armor blocks 1 loss per fight 5g / 2 losses 10g. Trinket +1 Wits or Leadership 5g / +2 10g.
+- Market: sell any resource for 1g (gems 3g); buy any resource for 2g.
+- Campsites sell only water and food.
+
+## Rare Items (approved 2026-12-04)
+- When the hero enters a town, roll 1d6; on a 6 the town offers one rare item that visit, drawn from the 12-card rare deck, price 15g.
+- Rare items can also be mission rewards (Ruins tiles, hard missions).
+- Card list: see rare-items-draft.md.
+- Rare deck approved as drafted (2026-12-04).
+
+## Turn Sequence (approved 2026-12-04)
+Multiplayer: each player takes a full turn in order; the king acts at the end of every player's turn.
+1. Upkeep: each owned tile produces 1 of its resource (+1 with Mine/Lumber camp); home town also produces 1 gold; hero Food -1; every other round the king refills his ring troops.
+2. Actions (any order, can alternate): hero up to 4 AP, each detached unit up to 2 AP. Hero entering an unowned tile draws a mission; completing it claims the tile. Attacks, building, resting at normal AP costs. Shopping, trading, alliances free in towns.
+3. King's attack: each ring tile the king holds attacks each adjacent owned tile. Ring rolls 1d6+3 vs tile defense (2d6 if hero or soldiers present, plus terrain/structure bonuses). King wins: lose 1 soldier there, or the tile if empty.
+4. End of turn: pass to next player.
+- Starvation/thirst: hero loses 1 Health per turn while Food or Water is at 0; can't enter an unowned tile with 0 Water.
+- Fatigue: at 4+ Fatigue the hero takes -1 on all rolls until resting.
+
+## Soldiers Taking Tiles Without the Hero (approved 2026-12-04)
+- Unaccompanied soldiers entering an unowned tile draw no mission; they fight an Easy garrison (1d6 + soldier count vs 7). Win: claim the tile. Lose: take losses and fall back.
+- The tile gets an "unexplored" marker. The hero's first visit draws its mission for the reward only; failing it doesn't lose the tile.
+- Ruins and cities can't be claimed by soldiers alone.
+
+## 2026-12-04 — Open questions resolved (approved)
+Jon reviewed the 36 Open Questions in the rulebook draft and approved the following.
+
+- Accept the suggested defaults for every open question except #5 (hero Health at 0). Those defaults are now official rules.
+- **#5 (changed):** If your starting hero dies (Health reaches 0), the game ends. Solo: game over (loss). Multiplayer: that player is eliminated; their tiles become unowned; buildings on those tiles stay but are unowned; remaining players continue. Only the player's starting hero counts. A recruited second hero who dies is simply removed. Phoenix Feather still restores the hero to full Health instead of dying.
+- **New rule — saved custom heroes:** Each player can save a custom hero on their device. A saved hero keeps name, class, portrait, and bonus point picks. At the start of each new game they begin at the normal starting stats like every other hero, plus their saved bonus picks. XP, gear, perks, and gold reset every game.
+
+Official values now in the rulebook (the accepted defaults, plus the death rule and saved-hero rule above) include: starting 3 gold and no other stockpile; gauges base max 6 (Water/Food/Fatigue +1 per Endurance); class stat 2, others 1; Leadership cap 3 + Leadership; 2 custom bonus points (no more than 1 per stat); Easy/Moderate/Hard XP 1/2/3, 3 XP to raise a stat or unlock a perk, Pathfinder perk; Fatigue max 6 (at 6, no move/mission/attack until rest); no low-Food roll penalty; free rest refills Water/Food and removes 2 Fatigue, inn (2g) clears all Fatigue; terrain counts 6 Forest, 6 Plains/Farmland, 5 Mountain, 5 Lake/River, 4 Hills, 4 Desert/Badlands, 3 Swamp, 3 Ruins; Mountain and Desert owner chooses 1 resource; Hills produce 1 soldier; Desert +1 Water to enter; Swamp Endurance vs 7 or +1 Fatigue; multiplayer draft deals 6, place 1 and pass, tiles must touch the board, random start player; extra 2 towns + 3 campsites go on unowned non-fortress, non-ring, non-Ruins tiles and start owned with no mission; no solo turn limit; building costs House 2 lumber, Boat 2 lumber, Bridge 2 lumber + 1 stone, Watchtower 2 lumber + 2 stone, Mine/Lumber camp 2 lumber + 1 stone, Fortress 4 stone + 2 ore; House +1 Leadership cap; Fortress +4 defense (stacking to +6), full heal on rest, +2 hires/turn; build only on owned tiles, Lumber camp on Forest, Mine on Mountain, at most one production building and one other structure; empty tiles defend ring attacks with a fixed 4 plus bonuses; king refills after every 2 full rounds, 4 troops per full ring tile, taken ring tiles stay yours; fight the king by holding all 6 ring tiles or punching through 1–2 and attacking the same turn, only from an owned adjacent tile, challenge 20+2 per remaining ring tile, min 5 soldiers; a city is a tile with a Town; PvP costs 2 AP (empty tile vs 7 plus bonuses; occupied is opposed rolls, Moderate losses); trade and alliances in towns, break takes effect at the start of the breaker's next turn; alternate "become king" win if you still hold the fortress at the start of your next turn after overthrowing him; majority is 19 of 36 selectable tiles; failed soldier garrison costs 1 soldier and a retreat; "a little" = 1, moderate gold / camp gold = 3; unsold rare items shuffle back, bought items leave the deck, one-use items leave after use; one gear item per slot, old gear sold for 1g or discarded; joined heroes have 3 AP and usual starting gauges; Endurance raises Water/Food/Fatigue max, at 3+ no rough Fatigue, at 4+ the hero has 5 AP; Bram starts with the +1 Might weapon; Sela ignores extra AP on Forest/Hills; play the four written pre-made heroes plus make-your-own until the other four exist; at 0 Water the hero may still move on owned tiles and still loses 1 Health per turn.
+
+## Pre-made Heroes (approved 2026-12-04; replaces Bram/Sela/Corwin/Marta placeholders)
+Class abilities unchanged (Warrior: starts with +1 Might weapon, wins combat ties; Ranger: no extra AP on Forest/Hills; Diplomat: recruit check missed by 1 still succeeds; Commander: starts with 3 soldiers). Each hero adds one personal twist:
+- Warrior: Garrick Stoneforge (M), scarred ex-gladiator. Pit Fighter: +1 Might in any fight with no soldiers with him.
+- Warrior: Brynn Ashmantle (F), blacksmith's daughter. Smith: weapons and armor cost 1 gold less.
+- Ranger: Rowan Hale (M), borderlands tracker. Tracker: once per turn, look at the top mission card before entering a tile.
+- Ranger: Lira Thornwood (F), huntress raised by forest folk. Forager: +1 Food the first time she enters a Forest tile each turn.
+- Diplomat: Cassian Vey (M), merchant prince. Haggler: buys market resources for 1 gold instead of 2.
+- Diplomat: Elowen March (F), former royal envoy. Court Secrets: +2 on fights against the king's ring or fortress.
+- Commander: Torvald Reyne (M), exiled general. Veteran: ignores the first soldier loss in each fight.
+- Commander: Kestra Vane (F), rebel captain. Militia Captain: hires soldiers for 2 gold instead of 3.
+Make-your-own heroes get the class ability only (no personal twist).
+
+## 2026-12-05 — Card art
+Card illustrations for the approved rare-item deck and the 36-card mission deck (rulebook Appendix A / missions-draft.md). 3:4 portraits, no text in the art. Item cards are still-life hero objects on a consistent warm studio ground; mission cards are painterly story scenes. Recruits Rhea Flint (H2), Kael Ashen (H3), and Dara Voss (H5) appear on their mission cards.
+
+Rare items (12), in `/workspace/hex-conquest/art/cards/rare-items/`:
+stormcaller-blade.png, crown-breaker-hammer.png, wardens-plate.png, rangers-cloak.png, banner-of-the-lost-legion.png, endless-waterskin.png, sages-lens.png, bottomless-satchel.png, ferrymans-coin.png, scroll-of-return.png, war-horn.png, phoenix-feather.png.
+
+Missions (36), in `/workspace/hex-conquest/art/cards/missions/`:
+the-hungry-goat.png, the-lone-wolf.png, the-toll.png, the-stolen-cache.png, the-collapsed-path.png, the-raging-boar.png, the-lost-child.png, the-open-grave.png, the-stranded-travelers.png, the-nest.png, the-tainted-water.png, the-swarm.png, the-boastful-duelist.png, the-missing-livestock.png, the-beggars-warning.png, the-walking-effigy.png, the-panicked-beast.png, the-sick-hound.png, the-bandit-camp.png, the-disputed-claim.png, the-wounded-predator.png, the-sick-traveler.png, the-hulking-brute.png, the-hidden-shrine.png, the-deserters.png, the-hungry-pack.png, the-rival-company.png, the-cursed-heirloom.png, the-trolls-demand.png, the-restless-company.png, the-bandit-lords.png, the-besieged-holdfast.png, the-wandering-champion.png, the-ancient-guardian.png, the-officers-bargain.png, the-cursed-host.png.
+
+Contact sheets (labeled grids matching the existing heroes/tiles sheets):
+`/workspace/hex-conquest/art/rare-items-sheet.png`
+`/workspace/hex-conquest/art/missions-sheet.png`
+- 2026-12-05: Build plan approved (build-plan.md). Castable web app; defaults except: remaining 4 terrains use Kindred Codes plains/mountain/desert/marsh tiles (/workspace/monster-game/concept-art/tiles); custom heroes can pick a preset portrait or upload their own.
+
+## 2026-12-15 — Milestone 1 built (the first playable turn)
+- Built as a plain static web app in /workspace/hex-conquest/web (HTML/JS/CSS, no backend, not deployed). 1920x1080 stage scaled to fit any screen for Chrome tab-cast / AirPlay. Mouse and touch. No sound. Auto-saves to localStorage after every action.
+- Art: forest, hills, river, ruins and fortress tokens cut from their square backgrounds; plains, mountain, desert and swamp use the Kindred Codes plains, mountain, desert and marsh tokens (already cut out). All exported as WebP (about 20–40 KB each). Tokens nest on a flat-top hex grid drawn back-to-front.
+- Scope: pre-laid fixed board (fortress center, king holds ring 1 in gold, home town on the front edge), Brynn Ashmantle as the one pre-made hero, AP + Water movement, and The Hungry Goat drawn on every unowned tile entered. Winning it claims the tile (red light-wall border), gives the terrain resource, 1 XP and +1 Food.
+- Rulings made for M1 (change any of these):
+  1. Challenge numbers are meet-or-beat (7 or more succeeds), matching the "16+" / "14+" wording.
+  2. Fatigue max = 6 + Endurance (Endurance says it enlarges the Fatigue gauge). Lockout happens at that max; −1 on rolls at 4+.
+  3. The Hungry Goat's failure Fatigue is on top of the normal +1 Fatigue for fighting (rulebook: "Extra failure costs are listed on the card"), so a failed goat fight costs 2 Fatigue and 1 Health.
+  4. A failed mission can be retried on a later turn only, not the same turn. The hero stays on the tile and may leave.
+  5. Owned-tile movement: the first owned move of a pair costs 1 AP + 1 Water; the very next owned move is free. Any other action resets it. Rough terrain still adds +1 AP (and Water) on owned tiles.
+  6. "A little food" from a mission goes to the Food gauge; if the gauge is full it goes to the stockpile. Terrain resources always go to the stockpile; Hills give +1 soldier, Desert gold goes to Gold.
+  7. Entering the king's ring tiles, the fortress, and Lake/River tiles is blocked in M1 (ring/fortress are Milestone 6; no boats yet). Ruins can be entered and draw the goat like any tile in M1, with no terrain resource.
+  8. End Turn only refills AP. Upkeep (Food drop, production), resting, Health loss at 0 Water/Food, and the king's attack are Milestone 2.
+  9. Swamp entry runs the Endurance check vs 7 (2d6 + Endurance).
+- Pulled forward lightly: a Continue button on the title screen for the auto-save (the plan's section 3 says games auto-save; full resume and custom heroes stay in Milestone 7).

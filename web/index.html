@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hex Conquest</title>
+<link rel="stylesheet" href="css/style.css">
+<link rel="icon" href="assets/icon.png">
+</head>
+<body>
+<div id="viewport">
+<div id="stage">
+
+  <!-- Title -->
+  <section id="screen-title" class="screen active">
+    <div class="title-wrap">
+      <img class="title-fortress" src="assets/tiles/fortress.webp" alt="">
+      <h1>Hex Conquest</h1>
+      <p class="subtitle">Milestone 1 · The first playable turn</p>
+      <div class="menu">
+        <button id="btn-continue" class="big hidden">Continue</button>
+        <button id="btn-new" class="big primary">New Game</button>
+        <button id="btn-help" class="big ghost">How to Play</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Hero intro -->
+  <section id="screen-intro" class="screen">
+    <div class="intro">
+      <div class="portrait-frame"><img id="intro-portrait" alt=""></div>
+      <div class="intro-text">
+        <p class="eyebrow">Your hero</p>
+        <h2 id="intro-name"></h2>
+        <p id="intro-class" class="cls"></p>
+        <div id="intro-stats" class="stat-grid"></div>
+        <p id="intro-ability" class="small"></p>
+        <p id="intro-twist" class="small muted"></p>
+        <p class="small">Leave your home town, step onto unclaimed land, and beat its mission to claim it. Each turn you have <b>4 action points</b>. Moving costs Water.</p>
+        <div class="row"><button id="btn-begin" class="big primary">Begin</button><button id="btn-intro-back" class="big ghost">Back</button></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Game -->
+  <section id="screen-game" class="screen">
+    <div id="board-wrap">
+      <div id="board"></div>
+      <div id="toast" class="hidden"></div>
+      <div id="legend"><span class="sw player"></span>Yours <span class="sw king"></span>King’s troops <span class="sw open"></span>Can move</div>
+    </div>
+    <aside id="side">
+      <div class="hero-head">
+        <img id="side-portrait" alt="">
+        <div>
+          <div id="side-name" class="hname"></div>
+          <div id="side-class" class="muted"></div>
+          <div class="turn">Turn <span id="side-turn"></span></div>
+        </div>
+      </div>
+      <div class="ap-row"><span class="label">Action points</span><div id="ap-pips" class="pips"></div></div>
+      <div id="gauges"></div>
+      <div id="stats-line" class="stats-line"></div>
+      <div id="stock" class="stock"></div>
+      <div id="tile-panel" class="tile-panel"></div>
+      <div class="side-buttons">
+        <button id="btn-end" class="big primary">End Turn</button>
+        <button id="btn-menu" class="big ghost">Menu</button>
+      </div>
+      <ol id="log"></ol>
+    </aside>
+  </section>
+
+  <!-- Mission modal -->
+  <div id="modal-mission" class="overlay hidden">
+    <div class="mission">
+      <div class="card">
+        <div class="card-top"><span id="m-tier" class="tier"></span><span id="m-type" class="ctype"></span></div>
+        <img id="m-art" alt="">
+        <div id="m-title" class="card-title"></div>
+      </div>
+      <div class="mission-body">
+        <div id="m-pre">
+          <p id="m-text" class="flavor"></p>
+          <p><b>Resolution.</b> <span id="m-res"></span></p>
+          <p class="ok"><b>Success.</b> <span id="m-succ"></span></p>
+          <p class="bad"><b>Failure.</b> <span id="m-fail"></span></p>
+          <p id="m-odds" class="odds"></p>
+          <p id="m-block" class="bad hidden"></p>
+          <div class="row"><button id="btn-fight" class="big primary">Fight! (2 AP)</button><button id="btn-later" class="big ghost">Not now</button></div>
+        </div>
+        <div id="m-post" class="hidden">
+          <div class="dice-row"><div class="die" id="die1"></div><div class="die" id="die2"></div><div id="m-math" class="math"></div></div>
+          <div id="m-banner" class="banner"></div>
+          <ul id="m-gains" class="gains"></ul>
+          <div id="m-choice" class="hidden"><p>Choose this tile’s resource:</p><div id="m-choice-btns" class="row"></div></div>
+          <div class="row"><button id="btn-continue-m" class="big primary">Continue</button></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Help -->
+  <div id="modal-help" class="overlay hidden">
+    <div class="panel help">
+      <h2>How to Play (Milestone 1)</h2>
+      <ul>
+        <li>Tap a glowing tile next to your hero to move there. The badge shows the AP it costs.</li>
+        <li>Unowned land costs <b>1 AP</b>. Forest, Hills, Mountain and Swamp cost <b>+1 AP</b> and add 1 Fatigue.</li>
+        <li>Moving costs <b>1 Water per AP</b>. Desert costs 1 extra Water. With 0 Water you can’t enter unowned land.</li>
+        <li>On your own tiles, 1 AP buys <b>2 moves</b>.</li>
+        <li>Lakes and rivers need a boat. The six gold tiles around the fortress belong to the king.</li>
+        <li>Entering unowned land draws a mission. Fighting costs <b>2 AP</b>: roll 2d6 + Might and get 7 or more to claim the tile.</li>
+        <li>At 4+ Fatigue you take −1 on rolls. At full Fatigue you can’t move or fight.</li>
+        <li>The game saves on this device after every action.</li>
+      </ul>
+      <div class="row"><button id="btn-help-close" class="big primary">Got it</button></div>
+    </div>
+  </div>
+
+  <!-- Menu -->
+  <div id="modal-menu" class="overlay hidden">
+    <div class="panel narrow">
+      <h2>Menu</h2>
+      <div class="menu">
+        <button id="btn-menu-resume" class="big primary">Back to the game</button>
+        <button id="btn-menu-help" class="big ghost">How to Play</button>
+        <button id="btn-menu-title" class="big ghost">Title screen (game is saved)</button>
+        <button id="btn-menu-restart" class="big danger">Start over</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confirm -->
+  <div id="modal-confirm" class="overlay hidden">
+    <div class="panel narrow">
+      <h2 id="confirm-title"></h2>
+      <p id="confirm-text"></p>
+      <div class="row"><button id="btn-confirm-yes" class="big danger">Yes</button><button id="btn-confirm-no" class="big ghost">Cancel</button></div>
+    </div>
+  </div>
+
+  <!-- Game over -->
+  <div id="modal-over" class="overlay hidden">
+    <div class="panel narrow">
+      <h2>Your hero has fallen</h2>
+      <p>In solo play, the game ends when your starting hero reaches 0 Health.</p>
+      <div class="row"><button id="btn-over-new" class="big primary">New Game</button></div>
+    </div>
+  </div>
+
+</div>
+</div>
+<script src="js/data.js"></script>
+<script src="js/game.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>

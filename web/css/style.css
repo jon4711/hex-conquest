@@ -459,3 +459,8 @@ h1 { font-size: 132px; margin: 0; letter-spacing: 4px; color: var(--gold); text-
 .panel.trade button.sm { font-size: 22px; padding: 6px 14px; min-height: 46px; }
 .tr-row { grid-template-columns: 1fr 56px 50px 56px; font-size: 23px; }
 .tr-p { font-size: 24px; }
+.tr-form h4 { margin: 10px 0 4px; font-size: 21px; color: #e8c36a; }
+.tr-chk { display: block; font-size: 21px; margin: 3px 0; cursor: pointer; }
+.tr-chk input { width: 24px; height: 24px; vertical-align: middle; margin-right: 6px; }
+.tr-note { margin: 10px 0 0; }
+.chip.spare { border-color: #c79bff; }

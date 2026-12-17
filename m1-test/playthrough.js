@@ -4,7 +4,7 @@ const SHOTS3 = '/workspace/hex-conquest/screenshots-m3/';
 require('fs').mkdirSync(SHOTS3, { recursive: true });
 const URL = 'http://127.0.0.1:8765/?board=quick'; // M8: the earlier checks use the ready-made board (the draft is tested in GAME 8)
 const BASE = 'http://127.0.0.1:8765/';
-const CUR_V = 9; // save version (review changes)
+const CUR_V = 10; // save version (review changes)
 (async () => {
   const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
   const p = await b.newPage({ viewport: { width: 1920, height: 1080 } });
@@ -491,7 +491,7 @@ const CUR_V = 9; // save version (review changes)
   await newGameColor('green');
   await p.evaluate(() => { const h = HCGame.state.hero; h.soldiers = 4; h.stock.lumber = 20; h.stock.stone = 20; h.stock.ore = 10; h.ap = 5; HCGame.save(); });
   await tap('0,3'); await p.waitForTimeout(200);
-  check('new games are the current save version with the M5 tile fields', await p.evaluate(() => HCGame.state.v === 9 && HCGame.state.tiles['0,3'].p === null && HCGame.state.tiles['0,3'].uap === 0));
+  check('new games are the current save version with the M5 tile fields', await p.evaluate(() => HCGame.state.v === 10 && HCGame.state.tiles['0,3'].p === null && HCGame.state.tiles['0,3'].uap === 0));
   // --- leave and take soldiers ---
   await p.click('#btn-leave-1'); let t5 = await T5('0,3'); s = await st();
   check('Leave 1: party 3, a 1-soldier unit on the home town with 0 AP this turn', s.soldiers === 3 && t5.soldiers === 1 && t5.uap === 0, [s, t5]);
@@ -639,7 +639,7 @@ const CUR_V = 9; // save version (review changes)
   const setup6 = async (extra) => { await p.evaluate(x => { const S = HCGame.state, h = S.hero; ['0,2', '-1,2'].forEach(k => { S.tiles[k].owner = 'player'; S.tiles[k].mission = null; });
       h.pos = '0,2'; h.ap = 4; h.soldiers = 8; h.fatigue = 0; h.health = h.healthMax; h.water = h.waterMax; h.food = 7; if (h.gear) h.gear.armor = null; Object.assign(h, x || {}); HCGame.save(); }, extra || null); await reenter(); };
   await newGameColor('green'); await setup6();
-  check('new games are the current save version with the king fields', await p.evaluate(() => { const S = HCGame.state; return S.v === 9 && S.kingDown === null && S.battle === null && JSON.stringify(S.ringTaken) === '{}' && Array.isArray(S.hero.items); }));
+  check('new games are the current save version with the king fields', await p.evaluate(() => { const S = HCGame.state; return S.v === 10 && S.kingDown === null && S.battle === null && JSON.stringify(S.ringTaken) === '{}' && Array.isArray(S.hero.items); }));
   let ai6 = await AI('0,1');
   check('ring tile 0,1 (Desert): attack allowed from a tile you hold next to it, need 14, 4 troops, 2 losses per miss', ai6.ok && ai6.target === 14 && ai6.troops === 4 && ai6.loss === 2 && ai6.boat === 0, ai6);
   const far6 = await AI('0,0'); const fortTer = await p.evaluate(() => HCGame.attackInfo('-1,0').target);
@@ -728,6 +728,8 @@ const CUR_V = 9; // save version (review changes)
   await p.click('#btn-battle-close'); await p.waitForTimeout(300);
   await p.evaluate(() => { HCGame.state.hero.ap = 0; HCGame.save(); });
   // end of turn: king 1+1+7 = 9 vs empty ring tile flat 4 (+terrain) -> reclaimed with 1 troop
+  // (make every ring tile empty first: a random pick could land on a ring tile with the hero or a unit on it, which defends with 2d6 and made this check flaky)
+  await p.evaluate(() => { const S = HCGame.state; Object.keys(S.tiles).filter(k => S.tiles[k].ring === 1).forEach(k => { S.tiles[k].soldiers = 0; }); if (S.tiles[S.hero.pos].ring === 1) S.hero.pos = '0,2'; HCGame.save(); }); await reenter();
   await force([1, 1]); await endTurn(false);
   const repRc = await txt('#modal-report');
   const rc1 = await p.evaluate(() => { const S = HCGame.state, rc = S.turnReport.reclaim; return { rc, t: rc && S.tiles[rc.key], ring: Object.values(S.tiles).filter(t => t.ring === 1 && t.owner === 'king').length }; });
@@ -800,7 +802,7 @@ const CUR_V = 9; // save version (review changes)
   await newGameColor('green');
   await p.evaluate(() => { const S = JSON.parse(localStorage.getItem('hexconquest.save.v1')); S.v = 5; delete S.kingDown; delete S.ringTaken; delete S.battle; delete S.hero.items; localStorage.setItem('hexconquest.save.v1', JSON.stringify(S)); });
   await reenter();
-  check('M5 save upgraded to the current version: king fields added', await p.evaluate(() => { const S = HCGame.state; return S.v === 9 && S.kingDown === null && S.battle === null && JSON.stringify(S.ringTaken) === '{}' && Array.isArray(S.hero.items); }));
+  check('M5 save upgraded to the current version: king fields added', await p.evaluate(() => { const S = HCGame.state; return S.v === 10 && S.kingDown === null && S.battle === null && JSON.stringify(S.ringTaken) === '{}' && Array.isArray(S.hero.items); }));
   console.log('M6 screenshots written to ' + SHOTS6);
 
   // ================= GAME 7: Milestone 7 — heroes, custom heroes, recruits, resume =================
@@ -1119,7 +1121,6 @@ const CUR_V = 9; // save version (review changes)
   await p.click('#btn-tr-with-1'); await p.click('#tr-give-gold-plus'); await p.click('#tr-give-gold-plus'); await p.click('#tr-get-lumber-plus');
   await p.click('#btn-tr-propose');
   check('the other player is asked to agree', /Blue, do you agree/.test(await txt('#tr-body')));
-  await p.screenshot({ path: SHOTSR + '01-trade-menu.png' });
   await p.click('#btn-tr-agree'); await p.waitForTimeout(200);
   const tr = await ev(() => { const S = HCGame.state, b = S.players[1].st.hero; return { g: S.hero.gold, l: S.hero.stock.lumber || 0, bg: b.gold, bl: b.stock.lumber, alliances: S.alliances }; });
   check('trade at agreed amounts: 2 gold for 1 lumber; no alliance state in the save', tr.g === 4 && tr.l === 1 && tr.bg === 5 && tr.bl === 1 && tr.alliances === undefined, tr);
@@ -1295,10 +1296,61 @@ const CUR_V = 9; // save version (review changes)
   await ev(() => { const S = JSON.parse(localStorage.getItem('hexconquest.save.v1')); S.v = 8; S.alliances = [{ a: 'player', b: 'p2' }]; delete S.reclaim; localStorage.setItem('hexconquest.save.v1', JSON.stringify(S)); });
   await reenter();
   const mg9 = await ev(() => { const S = HCGame.state; return { v: S.v, al: S.alliances, rc: S.reclaim }; });
-  check('a v8 save upgrades to v9: alliances dropped, reclaim list added', mg9.v === 9 && mg9.al === undefined && Array.isArray(mg9.rc), mg9);
+  check('a v8 save upgrades to the current version: alliances dropped, reclaim list added', mg9.v === CUR_V && mg9.al === undefined && Array.isArray(mg9.rc), mg9);
   console.log('review screenshots written to ' + SHOTSR);
 
   await p.setViewportSize({ width: 1280, height: 720 }); await p.waitForTimeout(200);
+  // --- trade expansion: tiles, gear, rare items and soldiers can be traded ---
+  await mpGame(['brynn', 'lira']);
+  const tx = await ev(() => {
+    const S = HCGame.state, b = S.players[1].st.hero;
+    const mine = Object.keys(S.tiles).filter(k => S.tiles[k].owner === 'player' && S.tiles[k].s !== 'home' && k !== S.home).sort();
+    const tile = mine[0], bt = S.tiles[tile]; bt.p = 'mine'; bt.soldiers = 2;
+    const theirs = Object.keys(S.tiles).filter(k => S.tiles[k].owner === 'p2' && S.tiles[k].s !== 'home' && k !== S.players[1].st.home).sort()[0];
+    S.hero.soldiers = 4; b.soldiers = 1;
+    S.hero.gear.armor = { n: 2 }; S.hero.items = ['scroll'];
+    b.items = ['horn'];
+    HCGame.save(); return { tile, theirs, home: S.home, bhome: S.players[1].st.home };
+  });
+  await reenter();
+  await p.click('#btn-menu'); await p.waitForTimeout(150); await p.click('#btn-menu-trade'); await p.waitForTimeout(150);
+  await p.click('#btn-tr-with-1'); await p.waitForTimeout(150);
+  check('the trade window lists gear, rare items, soldiers and tiles for both players', (await p.$('#tr-give-gear-0_armor')) && (await p.$('#tr-give-items-0_0')) && (await p.$('#tr-give-sol-0-plus')) && (await p.$('#tr-give-tiles-' + tx.tile.replace(/[^a-z0-9]/gi, '_'))) && (await p.$('#tr-get-tiles-' + tx.theirs.replace(/[^a-z0-9]/gi, '_'))) && (await p.$('#tr-get-items-0_0')) && !(await p.$('#tr-give-tiles-' + String(tx.home).replace(/[^a-z0-9]/gi, '_'))));
+  await p.click('#tr-give-sol-0-plus'); await p.click('#tr-give-sol-0-plus');
+  await p.check('#tr-give-gear-0_armor'); await p.check('#tr-give-items-0_0'); await p.check('#tr-give-tiles-' + tx.tile.replace(/[^a-z0-9]/gi, '_'));
+  await p.click('#tr-get-sol-0-plus'); await p.check('#tr-get-items-0_0'); await p.check('#tr-get-tiles-' + tx.theirs.replace(/[^a-z0-9]/gi, '_'));
+  await p.click('#btn-tr-propose'); await p.waitForTimeout(150);
+  const vp0 = p.viewportSize();
+  await p.setViewportSize({ width: 1920, height: 1700 }); await p.waitForTimeout(200);
+  await p.evaluate(() => { document.querySelectorAll('#modal-trade, #modal-trade *').forEach(e => { e.scrollTop = 0; }); });
+  await p.evaluate(() => { document.querySelector('#modal-trade .panel').style.maxHeight = 'none'; });
+  await p.screenshot({ path: SHOTSR + '01-trade-menu.png' });
+  await p.evaluate(() => { document.querySelector('#modal-trade .panel').style.maxHeight = ''; });
+  await p.setViewportSize(vp0); await p.waitForTimeout(200);
+  await p.click('#btn-tr-agree'); await p.waitForTimeout(200);
+  const txr = await ev(x => { const S = HCGame.state, b = S.players[1].st.hero, t = S.tiles[x.tile], u = S.tiles[x.theirs];
+    return { ms: S.hero.soldiers, bs: b.soldiers, armor: S.hero.gear.armor, spares: (b.spares || []).map(g => g.slot + ':' + g.n), mItems: S.hero.items, bItems: b.items, to: t.owner, tp: t.p, ts: t.soldiers, uo: u.owner, log: S.log[0].msg }; }, tx);
+  check('trading soldiers: 2 of Red’s party soldiers go to Blue, 1 of Blue’s comes to Red', txr.ms === 3 && txr.bs === 2, txr);
+  check('trading gear: the equipped armor is unequipped and arrives as Blue’s spare gear', txr.armor === null && txr.spares.join() === 'armor:2', txr);
+  check('trading rare items: Red’s Scroll of Return and Blue’s War Horn swap hands', txr.mItems.join() === 'horn' && txr.bItems.join() === 'scroll', txr);
+  check('trading tiles: each tile changes owner, with its building and stationed soldiers', txr.to === 'p2' && txr.tp === 'mine' && txr.ts === 2 && txr.uo === 'player', txr);
+  // spare gear can be equipped by its new owner
+  const eq = await ev(() => { const r = HCGame._withPlayer(1, () => HCGame.equipSpare(0)); const b = HCGame.state.players[1].st.hero; return { r, armor: b.gear.armor, spares: (b.spares || []).length }; });
+  check('Blue can equip the traded armor from spare gear', eq.r.ok && eq.armor && eq.armor.n === 2 && eq.spares === 0, eq);
+  // home towns are refused; ring tiles can be traded and the all-six check follows the new owner
+  const hx = await ev(() => { const S = HCGame.state; Object.values(S.tiles).filter(t => t.ring === 1).forEach(t => { t.owner = 'player'; t.troops = 0; });
+    const ring = Object.keys(S.tiles).find(k => S.tiles[k].ring === 1); const before = HCGame.ringAll();
+    const home = HCGame.trade(1, { tiles: [S.home] }, {}); const ok = HCGame.trade(1, { tiles: [ring] }, {});
+    return { before, home, ok, after: HCGame.ringAll(), owner: S.tiles[ring].owner }; });
+  check('a home town can’t be traded', !hx.home.ok && /home town/i.test(hx.home.reason), hx);
+  check('a ring tile can be traded, and holding all six follows the new owner', hx.before && hx.ok.ok && !hx.after && hx.owner === 'p2', hx);
+  // v9 save -> v10
+  await ev(() => { const S = JSON.parse(localStorage.getItem('hexconquest.save.v1')); S.v = 9; delete S.hero.spares; localStorage.setItem('hexconquest.save.v1', JSON.stringify(S)); });
+  await reenter();
+  const mg10 = await ev(() => ({ v: HCGame.state.v, sp: HCGame.state.hero.spares }));
+  check('a v9 save upgrades to v10: spare gear list added', mg10.v === 10 && Array.isArray(mg10.sp), mg10);
+  await p.click('#btn-trade-close').catch(() => {});
+
   console.log('console errors/warnings:', JSON.stringify(errs));
   check('no console errors', errs.length === 0, errs);
   console.log(fails ? fails + ' FAILED' : 'ALL PASSED');

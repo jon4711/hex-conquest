@@ -481,6 +481,16 @@ Players may fight each other and **trade**. Alliances and betrayals are made bet
 
 On your turn, at any time, open the **Menu** and choose **Trade**. You may trade gold and stockpiled resources with any other player, wherever either of you is. You set what each side gives, and the other player confirms the trade on the pass-and-play screen. Trading is free.
 
+Anything can be traded, in any mix on either side:
+
+- **Gold and stockpiled resources.**
+- **Gear**, including equipped gear and rare gear. Gear that is traded is unequipped when it changes hands and arrives as the receiver’s spare gear. The receiver can tap a spare in the sidebar to equip it; the piece it replaces becomes a spare.
+- **Rare items** (one-use items).
+- **Soldiers** from a hero’s party.
+- **Owned tiles.** A traded tile changes owner together with any buildings on it, and any soldiers stationed on it go to the new owner. A hero standing on a tile they no longer own stays there and follows the normal rules for being on a rival’s tile.
+
+A **home town** can’t be traded. Ring tiles can be traded; holding all six ring tiles is checked against who owns them now.
+
 ### Player-versus-player combat
 
 Attacking a rival’s tile costs **2 AP**.

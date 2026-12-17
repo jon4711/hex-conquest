@@ -1103,12 +1103,15 @@
     pr.classList.toggle("hidden", !mp);
     if (mp) pr.innerHTML = G.playersView().map(p => '<div class="pchip' + (p.cur ? " cur" : "") + (p.eliminated ? " out" : "") + '" id="pchip-' + p.i + '" style="--c:' + D.COLORS[p.color].hex + '" title="' + escAttr(p.name) + '"><span class="dot"></span><b>' + p.label + "</b> " + (p.eliminated ? "out" : p.tiles + " tiles") + "</div>").join("");
     const h = S.hero, items = G.itemsView(), rareGear = ["weapon", "armor", "trinket"].map(s => h.gear[s]).filter(x => x && x.rare);
-    const ir = $("items-row"), show = items.length || rareGear.length || h.horn;
+    const spares = G.sparesView ? G.sparesView() : [];
+    const ir = $("items-row"), show = items.length || rareGear.length || h.horn || spares.length;
     ir.classList.toggle("hidden", !show);
     if (!show) { ir.innerHTML = ""; return; }
     ir.innerHTML = '<span class="muted small">Rare:</span> ' + rareGear.map(g => '<span class="chip rare" data-rare="' + g.rare + '">' + escapeHtml(g.name) + "</span>").join("") +
       items.map(x => x.use ? '<button class="chip use rare" id="btn-item-' + x.id + '" data-item="' + x.id + '">' + escapeHtml(x.name) + " · use</button>" : '<span class="chip rare" data-rare="' + x.id + '" title="' + escAttr(x.short) + '">' + escapeHtml(x.name) + "</span>").join("") +
-      (h.horn ? '<span class="chip ok">War Horn sounded: no Leadership cap next fight</span>' : "");
+      (h.horn ? '<span class="chip ok">War Horn sounded: no Leadership cap next fight</span>' : "") +
+      spares.map(x => '<button class="chip use spare" id="btn-spare-' + x.j + '" data-spare="' + x.j + '" title="Spare gear from a trade: tap to equip it">Spare: ' + escapeHtml(x.name) + " · equip</button>").join("");
+    ir.querySelectorAll("[data-spare]").forEach(b => b.onclick = () => { const r = G.equipSpare(+b.dataset.spare); if (!r.ok) toast(r.reason); render(); });
     ir.querySelectorAll("[data-rare]").forEach(b => b.onclick = () => openRare(b.dataset.rare, "view"));
     const sc = $("btn-item-scroll"); if (sc) sc.onclick = () => openScroll();
     const hn = $("btn-item-horn"); if (hn) hn.onclick = () => { const r = G.useHorn(); toast(r.ok ? "War Horn sounded: your next fight ignores the Leadership cap." : r.reason); render(); };
@@ -1172,28 +1175,45 @@
   }
 
   // ----- trade (from the menu) -----
-  let trade = null; // { i, give: {}, get: {}, asking }
+  let trade = null; // { i, give: {...}, get: {...}, asking }
   const TRADE_KEYS = ["gold", "lumber", "stone", "ore", "gems", "herbs", "food", "water"];
   const trLabel = k => k === "gold" ? "Gold" : D.RES_LABEL[k];
+  const emptyOffer = () => ({ soldiers: {}, gear: [], spares: [], items: [], tiles: [] });
   function openTrade() { trade = null; renderTrade(""); overlay("modal-trade", true); }
   function renderTrade(msg) {
-    const S = G.state, me = S.cur;
+    const S = G.state;
     let html = '<div class="tr-players">' + G.playersView().filter(p => !p.cur).map(p => {
       const d = G.diploInfo(p.i);
       return '<div class="tr-p" style="--c:' + D.COLORS[p.color].hex + '"><span class="dot"></span><b>' + p.label + "</b> " + escapeHtml(p.name) + (p.eliminated ? " · out" : "") +
         '<div class="tr-acts">' + (d.ok ? '<button id="btn-tr-with-' + p.i + '" data-i="' + p.i + '" class="sm primary">Trade</button>' : '<span class="muted small">' + d.reason + "</span>") + "</div></div>";
     }).join("") + "</div>";
     if (trade) {
-      const them = S.players[trade.i], th = them.st.hero, mh = S.hero;
-      const row = (side, k) => { const have = side === "give" ? (k === "gold" ? mh.gold : mh.stock[k] || 0) : (k === "gold" ? th.gold : th.stock[k] || 0), n = trade[side][k] || 0;
-        return '<div class="tr-row"><span>' + trLabel(k) + ' <small class="muted">(' + have + ')</small></span><button class="sm" data-side="' + side + '" data-k="' + k + '" data-d="-1">−</button><b id="tr-' + side + "-" + k + '">' + n + '</b><button class="sm" id="tr-' + side + "-" + k + '-plus" data-side="' + side + '" data-k="' + k + '" data-d="1"' + (n >= have ? " disabled" : "") + ">+</button></div>"; };
-      html += '<div class="tr-form"><div><h3>You give</h3>' + TRADE_KEYS.map(k => row("give", k)).join("") + '</div><div><h3>' + G.playerLabel(trade.i) + " gives</h3>" + TRADE_KEYS.map(k => row("get", k)).join("") + "</div></div>";
+      const mine = G.tradeables(S.cur), theirs = G.tradeables(trade.i);
+      const multi = hs => new Set(hs.map(x => x.hero)).size > 1;
+      const col = (side, av) => {
+        const o = trade[side];
+        let h = '<h3>' + (side === "give" ? "You give" : G.playerLabel(trade.i) + " gives") + "</h3>";
+        h += TRADE_KEYS.map(k => { const have = av.res[k] || 0, n = o[k] || 0;
+          return '<div class="tr-row"><span>' + trLabel(k) + ' <small class="muted">(' + have + ')</small></span><button class="sm" data-side="' + side + '" data-k="' + k + '" data-d="-1">−</button><b id="tr-' + side + "-" + k + '">' + n + '</b><button class="sm" id="tr-' + side + "-" + k + '-plus" data-side="' + side + '" data-k="' + k + '" data-d="1"' + (n >= have ? " disabled" : "") + ">+</button></div>"; }).join("");
+        const sol = av.soldiers.filter(x => x.n > 0);
+        if (sol.length) h += '<h4>Soldiers with the hero</h4>' + sol.map(x => { const n = o.soldiers[x.hid] || 0;
+          return '<div class="tr-row"><span>' + escapeHtml(x.name) + ' <small class="muted">(' + x.n + ')</small></span><button class="sm" data-side="' + side + '" data-sol="' + x.hid + '" data-d="-1">−</button><b id="tr-' + side + "-sol-" + x.hid + '">' + n + '</b><button class="sm" id="tr-' + side + "-sol-" + x.hid + '-plus" data-side="' + side + '" data-sol="' + x.hid + '" data-d="1"' + (n >= x.n ? " disabled" : "") + ">+</button></div>"; }).join("");
+        const chk = (f, id, label) => '<label class="tr-chk"><input type="checkbox" id="tr-' + side + "-" + f + "-" + id.replace(/[^a-z0-9]/gi, "_") + '" data-side="' + side + '" data-f="' + f + '" data-id="' + escAttr(id) + '"' + (o[f].includes(id) ? " checked" : "") + "> " + escapeHtml(label) + "</label>";
+        if (av.gear.length || av.spares.length) h += '<h4>Gear</h4>' + av.gear.map(g => chk("gear", g.id, g.name + (multi(av.gear) ? " · " + g.hero : "") + " (equipped)")).join("") + av.spares.map(g => chk("spares", g.id, g.name + " (spare)")).join("");
+        if (av.items.length) h += '<h4>Rare items</h4>' + av.items.map(x => chk("items", x.id, x.name)).join("");
+        if (av.tiles.length) h += '<h4>Tiles</h4>' + av.tiles.map(t => chk("tiles", t.k, t.name)).join("");
+        return "<div>" + h + "</div>";
+      };
+      html += '<p class="muted small tr-note">Tick gear, rare items and tiles, or set amounts. Gear arrives unequipped as spare gear; the receiver equips it from the sidebar. Home towns can’t be traded. Soldiers stationed on a traded tile go with it.</p>';
+      html += '<div class="tr-form">' + col("give", mine) + col("get", theirs) + "</div>";
       html += trade.asking ? '<div class="tr-ask"><b>' + G.playerLabel(trade.i) + ", do you agree to this trade?</b> <button id=\"btn-tr-agree\" class=\"big primary\">" + G.playerLabel(trade.i) + ' agrees</button><button id="btn-tr-decline" class="big ghost">Decline</button></div>'
         : '<div class="row"><button id="btn-tr-propose" class="big primary">Propose to ' + G.playerLabel(trade.i) + "</button></div>";
     }
     $("tr-body").innerHTML = html; $("tr-msg").textContent = msg || "";
-    $("tr-body").querySelectorAll("[id^=btn-tr-with-]").forEach(b => b.onclick = () => { trade = { i: +b.dataset.i, give: {}, get: {}, asking: false }; renderTrade(""); });
-    $("tr-body").querySelectorAll("[data-side]").forEach(b => b.onclick = () => { const s = b.dataset.side, k = b.dataset.k; trade[s][k] = Math.max(0, (trade[s][k] || 0) + +b.dataset.d); trade.asking = false; renderTrade(""); });
+    $("tr-body").querySelectorAll("[id^=btn-tr-with-]").forEach(b => b.onclick = () => { trade = { i: +b.dataset.i, give: emptyOffer(), get: emptyOffer(), asking: false }; renderTrade(""); });
+    $("tr-body").querySelectorAll("[data-k]").forEach(b => b.onclick = () => { const sd = b.dataset.side, k = b.dataset.k; trade[sd][k] = Math.max(0, (trade[sd][k] || 0) + +b.dataset.d); trade.asking = false; renderTrade(""); });
+    $("tr-body").querySelectorAll("[data-sol]").forEach(b => b.onclick = () => { const sd = b.dataset.side, k = b.dataset.sol; trade[sd].soldiers[k] = Math.max(0, (trade[sd].soldiers[k] || 0) + +b.dataset.d); trade.asking = false; renderTrade(""); });
+    $("tr-body").querySelectorAll("input[data-f]").forEach(c => c.onchange = () => { const o = trade[c.dataset.side][c.dataset.f], id = c.dataset.id, j = o.indexOf(id); if (c.checked && j < 0) o.push(id); if (!c.checked && j >= 0) o.splice(j, 1); trade.asking = false; renderTrade(""); });
     const pp = $("btn-tr-propose"); if (pp) pp.onclick = () => { trade.asking = true; renderTrade(""); };
     const ag = $("btn-tr-agree"); if (ag) ag.onclick = () => { const r = G.trade(trade.i, trade.give, trade.get); if (r.ok) trade = null; renderTrade(r.ok ? G.state.log[0].msg : r.reason); render(); if (!$("modal-shop").classList.contains("hidden")) renderShop(); };
     const dc = $("btn-tr-decline"); if (dc) dc.onclick = () => { trade.asking = false; renderTrade("Declined."); };

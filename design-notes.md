@@ -364,3 +364,12 @@ Judgment calls (where the rulebook was silent or loose):
 23. **Skip a placement.** While placing towns and campsites, any player may skip a placement at any time, at any player count. The automatic skip when no legal tile is left stays.
    - *Judgment:* skipping applies to town and campsite placements only, not to laying board tiles (all 36 must go down) and not to a required home-town placement.
 - Save format is **v9**. A v8 save upgrades: alliances removed, reclaim list added, owned setup towns and campsites marked so the delayed production applies. Older versions upgrade through the same steps.
+
+## Expanded trade (Jon, Dec 16: “anything, including tiles and gear, should be tradable”)
+- Menu → Trade (multiplayer only, the other player confirms) now covers any mix of gold, stockpiled resources, gear (equipped or spare, including rare gear), one-use rare items, soldiers from any of a player's heroes' parties, and owned tiles.
+- *Judgment:* traded gear is unequipped on transfer and arrives as **spare gear** on the receiving player's starting hero; a spare is equipped by tapping it in the sidebar, and the piece it replaces becomes a spare. This adds a spares list per hero, so the save format is **v10**; v1–v9 saves upgrade (spares = []).
+- *Judgment:* gold and resources are taken from the player's shared stockpile (the starting hero's), and traded soldiers and items arrive with the receiving player's starting hero.
+- *Judgment:* a traded tile changes owner with its buildings and stationed soldiers (they now belong to the new owner). A hero standing on a tile they no longer own stays there under the normal rules. Home towns and the king's fortress can't be traded. Ring tiles can; the all-six check uses the current owner.
+- *Judgment:* one-sided offers (a gift) are allowed; an offer with nothing on either side is refused.
+- The reclaim test now accepts the king ending up with all six ring tiles through reclaims or normal end-of-turn ring attacks; each reclaim win must still leave exactly 1 troop. No game bug was found there.
+

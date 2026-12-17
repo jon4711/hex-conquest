@@ -31,7 +31,7 @@ window.HCGame = (function () {
     const used = [];
     const colorOf = c => { let k = D.COLORS[c] && !used.includes(c) ? c : Object.keys(D.COLORS).find(x => !used.includes(x)); used.push(k); return k; };
     S = {
-      v: 9, kingDown: null, kingBy: null, reclaim: [], ringTaken: {}, battle: null, turn: 1, round: 1, over: null, deathCause: null, choices: [], enc: null, deck: newDeck(), lastRoll: null, turnReport: null,
+      v: 10, kingDown: null, kingBy: null, reclaim: [], ringTaken: {}, battle: null, turn: 1, round: 1, over: null, deathCause: null, choices: [], enc: null, deck: newDeck(), lastRoll: null, turnReport: null,
       players: [], cur: 0, start: 0, mode, rareDeck: shuffle(Object.keys(D.RARE)), rareOffer: null, setup: null,
       tiles, log: []
     };
@@ -173,7 +173,7 @@ window.HCGame = (function () {
   function log(msg) { S.log.unshift({ turn: S.turn, msg }); if (S.log.length > 40) S.log.length = 40; }
   function save() { checkWin(); try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) { /* storage full or blocked */ } }
   function migrate(s) {
-    if (!s || ![1, 2, 3, 4, 5, 6, 7, 8, 9].includes(s.v) || !s.tiles || !s.hero) return null;
+    if (!s || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10].includes(s.v) || !s.tiles || !s.hero) return null;
     if (s.v === 1) { // Milestone 1 save -> Milestone 2
       Object.keys(s.tiles).forEach(k => { const t = s.tiles[k]; t.soldiers = t.soldiers || 0; t.troops = t.ring === 1 && t.owner === "king" ? R.ringTroops : 0; });
       s.deathCause = s.over ? "Fell in a fight." : null; s.turnReport = null; s.pendingUpkeep = []; s.pref = {}; s.v = 2;
@@ -223,6 +223,12 @@ window.HCGame = (function () {
       delete s.alliances; s.reclaim = [];
       Object.values(s.tiles).forEach(t => { if ((t.s === "town" || t.s === "camp") && t.owner && t.owner !== "king") t.setupExtra = true; });
       s.v = 9;
+    }
+    if (s.v === 9) { // review trade: spare gear can be held unequipped
+      const fix = h => { if (h && !Array.isArray(h.spares)) h.spares = []; };
+      fix(s.hero); (s.allies || []).forEach(fix);
+      (s.players || []).forEach(pl => { if (pl.st) { fix(pl.st.hero); (pl.st.allies || []).forEach(fix); } });
+      s.v = 10;
     }
     return s;
   }
@@ -1397,21 +1403,112 @@ window.HCGame = (function () {
   const TRADE_KEYS = ["gold", "lumber", "stone", "ore", "gems", "herbs", "food", "water"];
   function bag(h, k) { return k === "gold" ? h.gold : (h.stock[k] || 0); }
   function addBag(h, k, n) { if (k === "gold") h.gold += n; else h.stock[k] = (h.stock[k] || 0) + n; }
-  // give / get: { gold: 2, lumber: 1 } — both players must agree (the UI asks the partner to tap "Agree")
+  const SLOTS = ["weapon", "armor", "trinket"];
+  function gearName(g, slot) {
+    if (!g) return "";
+    if (g.rare) return D.RARE[g.rare].name;
+    const list = D.GEAR[slot] || [];
+    const o = list.find(x => x.n === g.n && (slot !== "trinket" || x.kind === g.kind));
+    return D.SLOT_LABEL[slot] + " (" + (o ? o.label : "+" + g.n) + ")";
+  }
+  function isHomeTile(k) { const t = S.tiles[k]; return !!t && (t.s === "home" || S.players.some((p, i) => pf(i, "home") === k)); }
+  // What player i can put on the table. Gear and items belong to that player's heroes (starting hero and recruits).
+  function tradeables(i) {
+    const hs = heroesOf(i), first = i === S.cur ? S.hero : (S.players[i].st.hero || hs[0]), pid = S.players[i].pid;
+    const res = {}; TRADE_KEYS.forEach(k => { res[k] = bag(first, k); });
+    const gear = [], spares = [], items = [];
+    hs.forEach(h => {
+      SLOTS.forEach(slot => { const g = h.gear && h.gear[slot]; if (g) gear.push({ id: h.hid + ":" + slot, hid: h.hid, slot, name: gearName(g, slot), hero: heroDef(h).name }); });
+      (h.spares || []).forEach((g, j) => spares.push({ id: h.hid + ":" + j, hid: h.hid, j, name: gearName(g, g.slot), hero: heroDef(h).name }));
+      (h.items || []).forEach((id, j) => items.push({ id: h.hid + ":" + j, hid: h.hid, j, item: id, name: D.RARE[id].name, hero: heroDef(h).name }));
+    });
+    const soldiers = hs.map(h => ({ hid: h.hid, name: heroDef(h).name, n: h.soldiers || 0 }));
+    const tiles = Object.keys(S.tiles).filter(k => S.tiles[k].owner === pid && !isHomeTile(k) && S.tiles[k].t !== "fortress").sort().map(k => {
+      const t = S.tiles[k], b = [t.s && D.STRUCT[t.s] ? D.STRUCT[t.s].name : t.s && D.BUILD[t.s] ? D.BUILD[t.s].name : null, t.p && D.BUILD[t.p] ? D.BUILD[t.p].name : null].filter(Boolean);
+      return { k, name: D.TERRAIN[t.t].name + (t.ring === 1 ? " (ring)" : "") + (b.length ? " · " + b.join(", ") : "") + (t.soldiers > 0 ? " · " + t.soldiers + " stationed" : "") };
+    });
+    return { res, gear, spares, items, soldiers, tiles };
+  }
+  // Normalise one side of an offer: { gold, lumber..., soldiers: {hid: n}, gear: [ids], spares: [ids], items: [ids], tiles: [keys] }
+  function cleanOffer(o) {
+    o = o || {}; const c = { res: {}, soldiers: {}, gear: [], spares: [], items: [], tiles: [] };
+    TRADE_KEYS.forEach(k => { const n = o[k] | 0; if (n > 0) c.res[k] = n; });
+    Object.keys(o.soldiers || {}).forEach(h => { const n = o.soldiers[h] | 0; if (n > 0) c.soldiers[h] = n; });
+    ["gear", "spares", "items", "tiles"].forEach(f => { c[f] = Array.from(new Set((o[f] || []).map(String))); });
+    c.empty = !Object.keys(c.res).length && !Object.keys(c.soldiers).length && !c.gear.length && !c.spares.length && !c.items.length && !c.tiles.length;
+    return c;
+  }
+  function checkOffer(i, c) {
+    const av = tradeables(i), who = i === S.cur ? "You" : playerLabel(i), no = m => ({ ok: false, reason: m });
+    for (const k in c.res) if (av.res[k] < c.res[k]) return no(who + (i === S.cur ? " don’t" : " doesn’t") + " have " + c.res[k] + " " + (k === "gold" ? "gold" : D.RES_LABEL[k]));
+    for (const h in c.soldiers) { const s = av.soldiers.find(x => String(x.hid) === h); if (!s || s.n < c.soldiers[h]) return no(who + " can’t spare that many soldiers"); }
+    for (const id of c.gear) if (!av.gear.some(x => x.id === id)) return no("That gear is no longer equipped");
+    for (const id of c.spares) if (!av.spares.some(x => x.id === id)) return no("That spare gear is gone");
+    for (const id of c.items) if (!av.items.some(x => x.id === id)) return no("That rare item is gone");
+    for (const k of c.tiles) {
+      const t = S.tiles[k];
+      if (!t || t.owner !== S.players[i].pid) return no(who + (i === S.cur ? " don’t" : " doesn’t") + " own that tile");
+      if (isHomeTile(k)) return no("A home town can’t be traded");
+      if (t.t === "fortress") return no("The king’s fortress can’t be traded");
+    }
+    return { ok: true };
+  }
+  // Take one side's offer off player fi and hand it to player ti. Runs with fi as the current player for gear lookups.
+  function moveOffer(fi, ti, c, got) {
+    const from = heroesOf(fi), to = heroesOf(ti), recv = ti === S.cur ? S.hero : (S.players[ti].st ? S.players[ti].st.hero : to[0]), fromPid = S.players[fi].pid, toPid = S.players[ti].pid;
+    const fromBag = fi === S.cur ? S.hero : (S.players[fi].st ? S.players[fi].st.hero : from[0]);
+    TRADE_KEYS.forEach(key => { const n = c.res[key] || 0; if (n) { addBag(fromBag, key, -n); addBag(recv, key, n); } });
+    Object.keys(c.soldiers).forEach(h => { const x = from.find(y => String(y.hid) === h); x.soldiers -= c.soldiers[h]; recv.soldiers = (recv.soldiers || 0) + c.soldiers[h]; });
+    const moved = [];
+    c.gear.forEach(id => { const [hid, slot] = id.split(":"); const x = from.find(y => String(y.hid) === hid); moved.push(Object.assign({ slot }, x.gear[slot])); x.gear[slot] = null; if (slot === "weapon") x.weaponMight = 0; });
+    // spares and items: remove from the highest index first so earlier indexes stay valid
+    const byHero = (ids) => { const m = {}; ids.forEach(id => { const [hid, j] = id.split(":"); (m[hid] = m[hid] || []).push(+j); }); Object.values(m).forEach(a => a.sort((a, b) => b - a)); return m; };
+    const sp = byHero(c.spares); Object.keys(sp).forEach(hid => { const x = from.find(y => String(y.hid) === hid); sp[hid].forEach(j => { const g = x.spares.splice(j, 1)[0]; if (g) moved.push(g); }); });
+    const rare = [];
+    const it = byHero(c.items); Object.keys(it).forEach(hid => { const x = from.find(y => String(y.hid) === hid); it[hid].forEach(j => { const id = x.items.splice(j, 1)[0]; if (id) rare.push(id); }); });
+    // gear arrives unequipped, as a spare of the receiving player's starting hero
+    recv.spares = recv.spares || [];
+    moved.forEach(g => recv.spares.push(g));
+    recv.items = recv.items || []; rare.forEach(id => recv.items.push(id));
+    c.tiles.forEach(k => { S.tiles[k].owner = toPid; }); // buildings and stationed soldiers stay on the tile and go with it
+    got.push({ res: c.res, soldiers: Object.values(c.soldiers).reduce((a, b) => a + b, 0), gear: moved.map(g => gearName(g, g.slot)), items: rare.map(id => D.RARE[id].name), tiles: c.tiles.slice() });
+    void fromPid;
+  }
+  // give / get: { gold, lumber..., soldiers: {hid: n}, gear: ["hid:slot"], spares: ["hid:j"], items: ["hid:j"], tiles: [keys] }
+  // both players must agree (the UI asks the partner to tap "Agree")
   function trade(i, give, get) {
     const d = diploInfo(i); if (!d.ok) return d;
-    give = give || {}; get = get || {};
-    const them = S.players[i].st.hero, me = S.hero, clean = o => TRADE_KEYS.filter(k => (o[k] | 0) > 0).reduce((a, k) => (a[k] = o[k] | 0, a), {});
-    give = clean(give); get = clean(get);
-    if (!Object.keys(give).length && !Object.keys(get).length) return NO("Put something on the table");
-    for (const k in give) if (bag(me, k) < give[k]) return NO("You don’t have " + give[k] + " " + (k === "gold" ? "gold" : D.RES_LABEL[k]));
-    for (const k in get) if (bag(them, k) < get[k]) return NO(playerLabel(i) + " doesn’t have " + get[k] + " " + (k === "gold" ? "gold" : D.RES_LABEL[k]));
-    for (const k in give) { addBag(me, k, -give[k]); addBag(them, k, give[k]); }
-    for (const k in get) { addBag(them, k, -get[k]); addBag(me, k, get[k]); }
-    const txt = o => Object.keys(o).map(k => o[k] + " " + (k === "gold" ? "gold" : D.RES_LABEL[k])).join(", ") || "nothing";
-    log("Trade with " + playerLabel(i) + ": gave " + txt(give) + ", got " + txt(get) + ".");
+    const g = cleanOffer(give), r = cleanOffer(get);
+    if (g.empty && r.empty) return NO("Put something on the table");
+    const both = g.tiles.filter(k => r.tiles.includes(k)); if (both.length) return NO("A tile can’t be on both sides");
+    const cg = checkOffer(S.cur, g); if (!cg.ok) return NO(cg.reason);
+    const cr = checkOffer(i, r); if (!cr.ok) return NO(cr.reason);
+    const me = S.cur, a = [], b = [];
+    withPlayer(me, () => moveOffer(me, i, g, a));
+    withPlayer(i, () => moveOffer(i, me, r, b));
+    const txt = x => { const o = []; TRADE_KEYS.forEach(k => { if (x.res[k]) o.push(x.res[k] + " " + (k === "gold" ? "gold" : D.RES_LABEL[k])); });
+      if (x.soldiers) o.push(x.soldiers + (x.soldiers === 1 ? " soldier" : " soldiers"));
+      x.gear.forEach(n => o.push(n)); x.items.forEach(n => o.push(n));
+      x.tiles.forEach(k => o.push("the " + D.TERRAIN[S.tiles[k].t].name + " tile")); return o.join(", ") || "nothing"; };
+    log("Trade with " + playerLabel(i) + ": gave " + txt(a[0]) + ", got " + txt(b[0]) + ".");
+    checkWin(); save(); return { ok: true };
+  }
+  // Equip a spare piece of gear on the active hero (swapping out what is in that slot, which becomes a spare).
+  function equipSpareInfo(j) {
+    if (S.over || busy() || reportOpen()) return NO("Finish what you are doing first");
+    const h = S.hero, g = (h.spares || [])[j]; if (!g) return NO("No such spare gear");
+    return { ok: true, slot: g.slot, name: gearName(g, g.slot), replaces: h.gear[g.slot] ? gearName(h.gear[g.slot], g.slot) : null };
+  }
+  function equipSpare(j) {
+    const e = equipSpareInfo(j); if (!e.ok) return e;
+    const h = S.hero, g = h.spares.splice(j, 1)[0], old = h.gear[g.slot];
+    h.gear[g.slot] = Object.assign({}, g); delete h.gear[g.slot].slot;
+    if (old) h.spares.push(Object.assign({ slot: g.slot }, old));
+    if (g.slot === "weapon") h.weaponMight = h.gear.weapon ? h.gear.weapon.n : 0;
+    log(heroDef(h).name + " equipped the " + e.name + (old ? " (the " + e.replaces + " went to spare gear)" : "") + ".");
     save(); return { ok: true };
   }
+  function sparesView() { return (S.hero.spares || []).map((g, j) => ({ j, slot: g.slot, name: gearName(g, g.slot) })); }
   // ----- player-versus-player fights -----
   function defBonus(k) { const t = S.tiles[k]; return terrainDefense(t) + structureBonus(t) + towerBonus(k, t.owner) + fortBonus(t); }
   function isCity(t) { return cityTile(t) || t.s === "fortress" || t.t === "fortress"; }
@@ -1692,7 +1789,7 @@ window.HCGame = (function () {
     heroDef, party, switchInfo, switchHero, peekInfo, peek, soldierPrice, marketPrice, customHeroes, saveCustomHero, deleteCustomHero, customReason, bonusReason, customStats, savedSummary,
     moveInfo, move, attemptInfo, attackInfo, attackStart, battleView, battleRoll, battleRetreat, battleClose, ownedSelectable, kingRingHeld, unitMoveInfo, unitMove, detachInfo, detach, pickUpInfo, pickUp, buildInfo, build, BUILD_ORDER, unitsList, hasBoat, garrisonTarget, houses, encounterStart, encounterView, encounterChoose, fightRoll, fightRetreat, encounterClose, chooseReward, chooseResource, busy, xpInfo, spendXP, XP_OPTS, chance, statVal, endTurn, beginTurn, setPick, restInfo, rest, shopKind, buySupply, inn, hireInfo, hire, gearOffer, buyGear, marketSell, marketBuy, hiredHere, witsTotal, playerColor, structHere, BUYABLE, useInfo, use, defenseInfo, upkeepPreview, reportOpen, combatMight, leadershipCap, fatiguePenalty, exhausted, ownedCount,
     ME, isMP, playerLabel, labelOf, colorOf, playersView, rivals, mustPass, setupView, slotCoords, placeTile, placeStruct, autoDraft, canHome,
-    diploInfo, trade, skipStruct, ringAll, pvpDef, defenderChoice, defRetreatTiles, isCity, defBonus,
+    diploInfo, trade, tradeables, equipSpareInfo, equipSpare, sparesView, skipStruct, ringAll, pvpDef, defenderChoice, defRetreatTiles, isCity, defBonus,
     rareOfferHere, buyRareInfo, buyRare, itemsView, hasItem, gearRare, scrollTargets, useScroll, useHorn, redrawInfo, redraw, kingModeCheck,
     _forceRare(arr) { forcedRare.push.apply(forcedRare, arr); },
     _withPlayer(i, fn) { return withPlayer(i, fn); },

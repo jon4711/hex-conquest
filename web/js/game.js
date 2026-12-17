@@ -25,14 +25,14 @@ window.HCGame = (function () {
     if (!draft) {
       Object.keys(board).forEach(k => { tiles[k] = mkTile(board[k], board[k].t); });
       tiles[D.HOME].home = true; tiles[D.HOME].owner = "player"; tiles[D.HOME].s = "home";
-      Object.keys(D.STRUCTURES).forEach(k => { if (tiles[k]) { tiles[k].s = D.STRUCTURES[k]; tiles[k].owner = "player"; tiles[k].mission = null; } });
+      Object.keys(D.STRUCTURES).forEach(k => { if (tiles[k]) { tiles[k].s = D.STRUCTURES[k]; tiles[k].owner = "player"; tiles[k].mission = null; tiles[k].setupExtra = true; } });
     } else tiles["0,0"] = mkTile(board["0,0"], "fortress");
     const pids = roster.map((x, i) => i === 0 ? "player" : "p" + (i + 1));
     const used = [];
     const colorOf = c => { let k = D.COLORS[c] && !used.includes(c) ? c : Object.keys(D.COLORS).find(x => !used.includes(x)); used.push(k); return k; };
     S = {
-      v: 8, kingDown: null, kingBy: null, ringTaken: {}, battle: null, turn: 1, round: 1, over: null, deathCause: null, choices: [], enc: null, deck: newDeck(), lastRoll: null, turnReport: null,
-      players: [], cur: 0, start: 0, mode, alliances: [], rareDeck: shuffle(Object.keys(D.RARE)), rareOffer: null, setup: null,
+      v: 9, kingDown: null, kingBy: null, reclaim: [], ringTaken: {}, battle: null, turn: 1, round: 1, over: null, deathCause: null, choices: [], enc: null, deck: newDeck(), lastRoll: null, turnReport: null,
+      players: [], cur: 0, start: 0, mode, rareDeck: shuffle(Object.keys(D.RARE)), rareOffer: null, setup: null,
       tiles, log: []
     };
     roster.forEach((x, i) => {
@@ -173,7 +173,7 @@ window.HCGame = (function () {
   function log(msg) { S.log.unshift({ turn: S.turn, msg }); if (S.log.length > 40) S.log.length = 40; }
   function save() { checkWin(); try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) { /* storage full or blocked */ } }
   function migrate(s) {
-    if (!s || ![1, 2, 3, 4, 5, 6, 7, 8].includes(s.v) || !s.tiles || !s.hero) return null;
+    if (!s || ![1, 2, 3, 4, 5, 6, 7, 8, 9].includes(s.v) || !s.tiles || !s.hero) return null;
     if (s.v === 1) { // Milestone 1 save -> Milestone 2
       Object.keys(s.tiles).forEach(k => { const t = s.tiles[k]; t.soldiers = t.soldiers || 0; t.troops = t.ring === 1 && t.owner === "king" ? R.ringTroops : 0; });
       s.deathCause = s.over ? "Fell in a fight." : null; s.turnReport = null; s.pendingUpkeep = []; s.pref = {}; s.v = 2;
@@ -219,6 +219,11 @@ window.HCGame = (function () {
       s.rareDeck = shuffle(Object.keys(D.RARE).filter(id => !(s.hero.items || []).includes(id))); s.rareOffer = null;
       s.v = 8;
     }
+    if (s.v === 8) { // Milestone 8 save -> review changes: no alliances, the king reclaims, setup towns/camps produce from the 2nd upkeep
+      delete s.alliances; s.reclaim = [];
+      Object.values(s.tiles).forEach(t => { if ((t.s === "town" || t.s === "camp") && t.owner && t.owner !== "king") t.setupExtra = true; });
+      s.v = 9;
+    }
     return s;
   }
   function load() { try { const raw = localStorage.getItem(SAVE_KEY); if (!raw) return null; const s = migrate(JSON.parse(raw)); if (!s) return null; S = s; return S; } catch (e) { return null; } }
@@ -247,7 +252,7 @@ window.HCGame = (function () {
     if (!isAdjacent(h.pos, k)) return { ok: false, reason: "Not next to you" };
     if (t.t === "fortress" && t.owner !== ME()) return { ok: false, reason: "The king’s fortress: attack it from a ring tile you hold" };
     if (t.owner === "king") return { ok: false, reason: "King’s troops: attack from next to it (2 AP)" };
-    if (t.owner && t.owner !== ME()) return { ok: false, reason: allied(t.owner, ME()) ? "An ally’s tile: you can’t enter it" : "A rival’s tile: attack it from next to it (2 AP)" };
+    if (t.owner && t.owner !== ME()) return { ok: false, reason: "A rival’s tile: attack it from next to it (2 AP)" };
     if (!t.owner && cityTile(t)) return { ok: false, reason: "A city: take it by attack (" + R.cityMinSoldiers + "+ soldiers, 16+)" };
     let coin = false;
     if (T.water) { const w = waterPass(k, true); if (!w.ok) { if (hasItem("ferryman")) coin = true; else return w; } } // Ferryman's Coin: one water tile with no boat
@@ -639,7 +644,7 @@ window.HCGame = (function () {
 
   function kingAttack() {
     const out = [], h = S.hero;
-    if (S.kingDown) return out; // leaderless: the ring troops no longer attack
+    if (S.kingDown) return out;
     ringTiles().forEach(rk => {
       const from = S.tiles[rk];
       neighbors(rk).sort().forEach(k => {
@@ -680,6 +685,7 @@ window.HCGame = (function () {
     const h = S.hero, up = { production: [], choices: [], gold: 0, foodFrom: h.food, foodTo: 0, hunger: [], refill: false };
     Object.keys(S.tiles).sort().forEach(k => {
       const t = S.tiles[k]; if (t.owner !== ME()) return;
+      if (t.setupExtra && (t.s === "town" || t.s === "camp") && S.players[S.cur].turns <= 1) { up.late = (up.late || 0) + 1; return; } // setup towns and camps start producing at the player's second upkeep
       const T = D.TERRAIN[t.t], res = T.resource;
       if (res.length === 0) return;
       if (res[0] === "soldier") {
@@ -711,9 +717,10 @@ window.HCGame = (function () {
     if (S.over || busy() || reportOpen() || S.setup) return null;
     const ended = S.turn, from = S.cur, mp = isMP();
     const attacks = S.players[from].eliminated ? [] : kingAttack(); // the king's ring attacks the tiles of the player whose turn ends
+    const reclaim = S.players[from].eliminated ? null : reclaimAttack(); // review 4b: after a retreat from the king, he tries to take back one ring tile
     const fell = removeFallen();
     clearOffer();
-    const report = { turn: ended + 1, ended, attacks, upkeep: null, open: true, fell, mp, from: mp ? playerLabel(from) : null };
+    const report = { turn: ended + 1, ended, attacks, reclaim, upkeep: null, open: true, fell, mp, from: mp ? playerLabel(from) : null };
     if (!S.over) {
       let newRound = true;
       if (mp) {
@@ -723,7 +730,6 @@ window.HCGame = (function () {
       }
       S.turn += 1; if (newRound) S.round = (S.round || 1) + 1;
       allHeroes().forEach(x => { x.ap = x.apMax; x.oc = 0; }); S.ownedCredit = 0; S.lastRoll = null;
-      S.alliances = (S.alliances || []).filter(a => a.breakBy !== ME()); // a broken alliance ends at the start of the breaker's next turn
       const p = S.players[S.cur];
       log(mp ? playerLabel(S.cur) + "’s turn " + (p.turns + 1) + " begins (round " + S.round + ")." : "Turn " + S.turn + " begins.");
       report.upkeep = p.turns > 0 ? upkeep() : null; // a player's very first turn has no upkeep
@@ -731,6 +737,7 @@ window.HCGame = (function () {
       p.turns += 1;
       if (newRound && !S.kingDown && S.round > 1 && (S.round - 1) % R.refillEveryTurns === 0) { // every 2 rounds the ring refills to 4 troops
         ringTiles().forEach(k => { S.tiles[k].troops = R.ringTroops; });
+        if (reclaim && reclaim.kingWins && S.tiles[reclaim.key].owner === "king") S.tiles[reclaim.key].troops = 1; // review 4b: a tile reclaimed this turn keeps its 1 troop until the next refill
         if (report.upkeep) report.upkeep.refill = true; else report.refill = true;
       }
       Object.values(S.tiles).forEach(t => { if (t.owner === ME()) { t.uap = t.soldiers > 0 ? R.unitAP : 0; t.ucr = 0; } }); // this player's detached units: 2 AP this turn
@@ -944,7 +951,7 @@ window.HCGame = (function () {
   function ringAll() { return Object.values(S.tiles).filter(t => t.ring === 1).every(t => t.owner === ME()); }
   function tookRingThisTurn() { return (S.ringTaken[S.turn] || 0) > 0; }
   function waterNoBridge(k) { const t = S.tiles[k]; return D.TERRAIN[t.t].water && !hasBridge(t); }
-  // What the hero rolls against: ring tile 14 + its terrain bonus; the king 20 + 2 per ring tile he still holds.
+  // What the hero rolls against: ring tile 14 + its terrain bonus; the king a flat 20 (only once you hold all 6 ring tiles).
   function attackInfo(k) {
     const h = S.hero, t = S.tiles[k];
     if (!t) return NO("No such tile");
@@ -961,9 +968,9 @@ window.HCGame = (function () {
     let target;
     if (king) {
       if (S.tiles[h.pos].ring !== 1) return NO("Attack the king from a ring tile you hold");
-      if (!ringAll() && !tookRingThisTurn()) return NO("Hold all 6 ring tiles, or take a ring tile this turn (punch-through)");
+      if (!ringAll()) return NO("Hold all 6 ring tiles to attack the king");
       if (h.soldiers < R.kingMinSoldiers) return NO("Needs at least " + R.kingMinSoldiers + " soldiers with you");
-      parts.base = R.kingTarget; parts.ring = R.kingPerRing * kingRingHeld(); target = parts.base + parts.ring;
+      parts.base = R.kingTarget; target = parts.base; // flat 20
     } else {
       parts.base = R.ringTarget; parts.terrain = terrainDefense(t); target = parts.base + parts.terrain;
       if (D.TERRAIN[t.t].water) { const w = waterPass(k, true); if (!w.ok) return NO(w.reason.replace("Needs a boat", "Attacking across water needs a boat")); }
@@ -1021,13 +1028,12 @@ window.HCGame = (function () {
     } else {
       battleLoss(b.loss, r.losses);
       log((b.kind === "king" ? "King fight" : "Ring fight") + ", round " + b.round + ": " + total + " vs " + b.target + " — miss: " + r.losses.join(", ") + ".");
-      if (checkDeath()) { b.status = "lost"; endBattle("lost"); } else b.status = "pressing";
+      if (checkDeath()) { b.status = "lost"; endBattle("lost"); if (b.kind === "king") kingRegainsAll(); } else b.status = "pressing";
     }
     save(); return Object.assign({ ok: true }, r);
   }
   function captureRing(k) {
     const t = S.tiles[k]; t.owner = ME(); t.troops = 0; t.mission = null; t.reward = false;
-    S.ringTaken[S.turn] = (S.ringTaken[S.turn] || 0) + 1;
   }
   function ringFalls() {
     const b = S.battle, h = S.hero, t = S.tiles[b.tile], T = D.TERRAIN[t.t], gains = [];
@@ -1038,13 +1044,13 @@ window.HCGame = (function () {
     else if (rs.length === 2) S.choices.push({ title: "Choose this tile’s resource", terrain: true, opts: rs.map(r => ({ key: r, label: D.RES_LABEL[r], give: [{ res: r }] })) });
     // the hero and his army advance into the tile they took (free), unless it is water he can't enter
     if (!T.water || waterPass(b.tile, true).ok) { h.from = h.pos; h.pos = b.tile; gains.push("You advance into the " + T.name); } else gains.push("You hold the bank: the tile is yours, but water stops you entering");
-    log("You took the king’s " + T.name + "! " + (ringAll() ? "You hold all 6 ring tiles." : "Punch-through: you may attack the fortress this turn."));
+    log("You took the king’s " + T.name + "! " + (ringAll() ? "You hold all 6 ring tiles: the fortress can be attacked (20)." : "Hold all 6 ring tiles to attack the king."));
     endBattle("won", gains);
   }
   function kingFalls() {
     const b = S.battle, h = S.hero, f = S.tiles[b.tile], gains = [];
     S.kingDown = S.turn; S.kingBy = ME(); f.owner = ME();
-    // the ring troops still standing stay where they are, leaderless (no attacks, no refills)
+    S.reclaim = [];
     h.xp += R.hardXP; gains.push("+" + R.hardXP + " XP");
     h.from = h.pos; h.pos = b.tile; gains.push("The fortress is yours (an extra tile; it does not count toward the 19)");
     log("The king is overthrown! You hold " + ownedSelectable() + " of 36 tiles" + (S.mode === "king" ? " — hold the fortress until your next turn to be crowned." : S.mode === "all" ? " — hold all 36 to win." : ownedSelectable() >= R.winTiles ? "." : " — hold " + R.winTiles + " to win."));
@@ -1057,6 +1063,7 @@ window.HCGame = (function () {
   }
   function battleRetreat() {
     const b = S.battle; if (!b || b.status !== "pressing") return NO("You can retreat only between rounds");
+    if (b.kind === "king") { S.reclaim = S.reclaim || []; if (!S.reclaim.includes(ME())) S.reclaim.push(ME()); log("You fell back from the fortress: the king starts taking his ring back, one of your ring tiles at the end of each of your turns."); }
     log((b.kind === "pvp" || b.kind === "city" ? "Broke off the attack on the " + D.TERRAIN[S.tiles[b.tile].t].name + " after round " + b.round + "." : "") || (b.kind === "king" ? "Fell back from the fortress" : "Broke off the attack on the " + D.TERRAIN[S.tiles[b.tile].t].name) + " after round " + b.round + ".");
     endBattle("retreated"); save(); return { ok: true };
   }
@@ -1115,7 +1122,6 @@ window.HCGame = (function () {
     if (t.t === "fortress" && t.owner !== ME()) return NO("Only your hero can attack the king");
     if (t.owner === "king") return ringUnitAttackInfo(from, to, n);
     if (t.owner && t.owner !== ME()) { // Milestone 8: soldiers alone may attack only an empty, non-city rival tile
-      if (allied(t.owner, ME())) return NO("An ally’s tile");
       if (cityTile(t) || t.s === "fortress") return NO("Soldiers alone cannot take a city or fortress");
       if (t.t === "ruins") return NO("Soldiers alone cannot claim Ruins");
       if (t.soldiers > 0 || rivalHeroAt(to)) return NO("Defended: only a hero can attack it");
@@ -1258,14 +1264,13 @@ window.HCGame = (function () {
     return (S.players || []).map((p, i) => {
       const pid = p.pid, tiles = Object.values(S.tiles).filter(t => t.owner === pid && t.t !== "fortress").length;
       const h = i === S.cur ? S.hero : p.st && p.st.hero;
-      return { i, pid, label: playerLabel(i), color: i === S.cur ? S.color : p.color, cur: i === S.cur, eliminated: p.eliminated, cause: p.cause || null, tiles, gold: h ? h.gold : 0, name: h ? heroDef(h).name : "", portrait: h ? heroDef(h).portrait : "", ally: i !== S.cur && allied(pid, ME()), breaking: (S.alliances || []).some(a => (a.a === pid || a.b === pid) && (a.a === ME() || a.b === ME()) && a.breakBy) };
+      return { i, pid, label: playerLabel(i), color: i === S.cur ? S.color : p.color, cur: i === S.cur, eliminated: p.eliminated, cause: p.cause || null, tiles, gold: h ? h.gold : 0, name: h ? heroDef(h).name : "", portrait: h ? heroDef(h).portrait : "" };
     });
   }
   function eliminate(i, cause) {
     const p = S.players[i]; if (p.eliminated) return;
     p.eliminated = true; p.cause = cause; p.outTurn = S.turn;
     Object.values(S.tiles).forEach(t => { if (t.owner === p.pid) { t.owner = null; t.soldiers = 0; t.uap = 0; t.ucr = 0; t.unexplored = false; t.reward = false; } });
-    S.alliances = (S.alliances || []).filter(a => a.a !== p.pid && a.b !== p.pid);
     log(playerLabel(i) + " is eliminated: " + cause + " Their tiles are unowned now; buildings stay where they stand.");
     if (aliveCount() === 0) { S.over = "dead"; S.deathCause = cause; S.deathName = heroDef(S.hero).name; S.deathPortrait = heroDef(S.hero).portrait; log("Every player has fallen. The king keeps his crown."); }
   }
@@ -1337,11 +1342,20 @@ window.HCGame = (function () {
     if (st.qi < st.q.length && structSlots().length === 0) { st.skipped = st.q.length - st.qi; log("No unowned tile is left for the remaining " + st.skipped + " placement" + (st.skipped > 1 ? "s" : "") + ": skipped."); st.qi = st.q.length; }
     if (st.qi >= st.q.length) startPlay();
   }
+  // review 23: a player may skip a town/camp placement at any time (a home town can't be skipped)
+  function skipStruct() {
+    const v = setupView(); if (!v || v.phase !== "structs") return NO("Not placing towns now");
+    if (v.kind === "home") return NO("Your home town must be placed");
+    S.setup.qi += 1;
+    log(v.label + " skipped placing " + (v.kind === "town" ? "a town" : "a campsite") + ".");
+    skipStuck(); save(); return { ok: true };
+  }
   function placeStruct(k) {
     const v = setupView(); if (!v || v.phase !== "structs") return NO("Not placing towns now");
     if (!v.slots.includes(k)) return NO("Pick an unowned tile that is not the fortress, a ring tile, or Ruins");
     const t = S.tiles[k], pid = S.players[v.seat].pid;
     t.owner = pid; t.s = v.kind; t.mission = null;
+    if (v.kind === "town" || v.kind === "camp") t.setupExtra = true;
     if (v.kind === "home") { t.home = true; setPf(v.seat, "home", k); }
     S.setup.qi += 1;
     log(v.label + " placed " + (v.kind === "home" ? "a home town" : v.kind === "town" ? "a town" : "a campsite") + " on the " + D.TERRAIN[t.t].name + ".");
@@ -1371,18 +1385,14 @@ window.HCGame = (function () {
     return S;
   }
 
-  // ----- alliances and trade -----
-  function allied(p, q) { return !!(S && S.alliances && p && q && p !== q && S.alliances.some(a => (a.a === p && a.b === q) || (a.a === q && a.b === p))); }
-  function inOwnTown(i) { const pid = S.players[i].pid; return heroesOf(i).some(x => x.pos && S.tiles[x.pos] && S.tiles[x.pos].owner === pid && cityTile(S.tiles[x.pos])); }
+  // ----- trade (review 21: no formal alliances; trade any time on your turn, the partner confirms) -----
   function diploInfo(i) {
-    if (!isMP()) return NO("Trade and alliances need another player");
-    if (S.over || S.setup) return NO("Game over");
+    if (!isMP()) return NO("Trade needs another player");
+    if (S.over || S.setup) return NO("Not now");
     if (reportOpen() || busy()) return NO("Finish what you are doing first");
     const p = S.players[i]; if (!p || i === S.cur) return NO("Pick another player");
     if (p.eliminated) return NO(playerLabel(i) + " is out of the game");
-    if (!(here().owner === ME() && cityTile(here()))) return NO("Your hero must be in one of your towns");
-    if (!inOwnTown(i)) return NO(playerLabel(i) + " has no hero in one of their towns");
-    return { ok: true, allied: allied(p.pid, ME()), breaking: (S.alliances || []).some(a => ((a.a === p.pid && a.b === ME()) || (a.b === p.pid && a.a === ME())) && a.breakBy) };
+    return { ok: true };
   }
   const TRADE_KEYS = ["gold", "lumber", "stone", "ore", "gems", "herbs", "food", "water"];
   function bag(h, k) { return k === "gold" ? h.gold : (h.stock[k] || 0); }
@@ -1402,21 +1412,6 @@ window.HCGame = (function () {
     log("Trade with " + playerLabel(i) + ": gave " + txt(give) + ", got " + txt(get) + ".");
     save(); return { ok: true };
   }
-  function ally(i) {
-    const d = diploInfo(i); if (!d.ok) return d;
-    if (d.allied) return NO("You are already allies");
-    S.alliances.push({ a: ME(), b: S.players[i].pid, since: S.turn, breakBy: null });
-    log(playerLabel(S.cur) + " and " + playerLabel(i) + " declared an alliance."); save(); return { ok: true };
-  }
-  // breaking needs no town: announced now, it takes effect at the start of your next turn
-  function breakAlliance(i) {
-    const pid = S.players[i] && S.players[i].pid, a = (S.alliances || []).find(x => (x.a === pid && x.b === ME()) || (x.b === pid && x.a === ME()));
-    if (!a) return NO("No alliance with " + playerLabel(i));
-    if (a.breakBy) return NO("Already announced");
-    a.breakBy = ME(); log(playerLabel(S.cur) + " announced the end of the alliance with " + playerLabel(i) + " (from the start of " + playerLabel(S.cur) + "’s next turn).");
-    save(); return { ok: true };
-  }
-
   // ----- player-versus-player fights -----
   function defBonus(k) { const t = S.tiles[k]; return terrainDefense(t) + structureBonus(t) + towerBonus(k, t.owner) + fortBonus(t); }
   function isCity(t) { return cityTile(t) || t.s === "fortress" || t.t === "fortress"; }
@@ -1434,7 +1429,6 @@ window.HCGame = (function () {
   function pvpInfo(k) {
     const h = S.hero, t = S.tiles[k], T = D.TERRAIN[t.t];
     if (!isAdjacent(h.pos, k)) return NO("Not next to you");
-    if (t.owner && allied(t.owner, ME())) return NO("Allies can’t attack each other");
     if (S.tiles[h.pos].owner !== ME()) return NO("Attack from a tile you hold");
     if (T.water) { const w = waterPass(k, true); if (!w.ok) return NO(w.reason.replace("Needs a boat", "Attacking across water needs a boat")); }
     const city = isCity(t), d = pvpDef(k);
@@ -1652,15 +1646,53 @@ window.HCGame = (function () {
     save(); return { ok: true, mission: t.mission };
   }
 
+  // ---------- Review changes: the king takes his ring back ----------
+  // Move anyone standing on ring tile k off it (it is the king's again).
+  function evictRing(k) {
+    const t = S.tiles[k]; t.soldiers = 0; t.uap = 0; t.ucr = 0;
+    S.players.forEach((p, i) => { if (p.eliminated) return; withPlayer(i, () => allHeroes().forEach(x => {
+      if (x.pos !== k) return;
+      const opts = neighbors(k).filter(n => S.tiles[n].t !== "fortress" && S.tiles[n].owner !== "king" && !D.TERRAIN[S.tiles[n].t].water);
+      const to = opts.find(n => S.tiles[n].owner === p.pid) || opts[0];
+      if (to) { x.from = k; x.pos = to; log(heroDef(x).name + " falls back to the " + D.TERRAIN[S.tiles[to].t].name + "."); }
+    })); });
+  }
+  // 4a: the attacking hero fell in the king fight — the king gets all six ring tiles back, at full strength.
+  function kingRegainsAll() {
+    Object.keys(S.tiles).filter(k => S.tiles[k].ring === 1).forEach(k => { const t = S.tiles[k]; if (t.owner !== "king") evictRing(k); t.owner = "king"; t.troops = R.ringTroops; t.mission = null; t.reward = false; t.unexplored = false; });
+    S.reclaim = [];
+    log("The king fight is lost: the king takes back all six ring tiles (4 troops each).");
+  }
+  // 4b: at the end of a retreating player's turn, the king attacks one of their ring tiles (a Hard battle: 14 + terrain).
+  function reclaimAttack() {
+    S.reclaim = S.reclaim || [];
+    if (S.kingDown || !S.reclaim.includes(ME())) return null;
+    const mine = Object.keys(S.tiles).sort().filter(k => S.tiles[k].ring === 1 && S.tiles[k].owner === ME());
+    if (!mine.length) return null;
+    const k = mine[Math.floor(Math.random() * mine.length)], t = S.tiles[k], T = D.TERRAIN[t.t], di = defenseInfo(k);
+    const a = d6(), c = d6(), kingTotal = a + c + R.kingReclaimBonus;
+    const r = { key: k, tile: T.name, king: { dice: [a, c], bonus: R.kingReclaimBonus, total: kingTotal }, occupied: di.occupied, bonus: di.bonus };
+    let defTotal;
+    if (di.occupied) { const hx = heroAt(k), x = d6(), y = d6(), pen = hx && withHero(hx, () => fatiguePenalty()) ? 1 : 0; defTotal = x + y + di.bonus - pen; r.dice = [x, y]; r.penalty = pen; }
+    else defTotal = di.fixed;
+    r.defense = defTotal; r.kingWins = kingTotal > defTotal; // ties go to the defender
+    if (r.kingWins) {
+      evictRing(k); t.owner = "king"; t.troops = 1; t.mission = null; t.reward = false; t.unexplored = false;
+      log("The king reclaims the " + T.name + " ring tile (" + kingTotal + " vs " + defTotal + "): 1 troop there until the next refill.");
+    } else log("The king tried to reclaim the " + T.name + " ring tile (" + kingTotal + " vs " + defTotal + "): held.");
+    if (Object.values(S.tiles).filter(x => x.ring === 1).every(x => x.owner === "king")) { S.reclaim = []; log("The king holds all six ring tiles again."); }
+    return r;
+  }
+
   function ownedCount() { return Object.values(S.tiles).filter(t => t.owner === ME()).length; }
   function ownedSelectable() { return Object.values(S.tiles).filter(t => t.owner === ME() && t.t !== "fortress").length; }
 
   return {
     newGame, load, save, hasSave, clearSave, get state() { return S; }, hero, neighbors, isAdjacent,
     heroDef, party, switchInfo, switchHero, peekInfo, peek, soldierPrice, marketPrice, customHeroes, saveCustomHero, deleteCustomHero, customReason, bonusReason, customStats, savedSummary,
-    moveInfo, move, attemptInfo, attackInfo, attackStart, battleView, battleRoll, battleRetreat, battleClose, ownedSelectable, kingRingHeld, ringAll, unitMoveInfo, unitMove, detachInfo, detach, pickUpInfo, pickUp, buildInfo, build, BUILD_ORDER, unitsList, hasBoat, garrisonTarget, houses, encounterStart, encounterView, encounterChoose, fightRoll, fightRetreat, encounterClose, chooseReward, chooseResource, busy, xpInfo, spendXP, XP_OPTS, chance, statVal, endTurn, beginTurn, setPick, restInfo, rest, shopKind, buySupply, inn, hireInfo, hire, gearOffer, buyGear, marketSell, marketBuy, hiredHere, witsTotal, playerColor, structHere, BUYABLE, useInfo, use, defenseInfo, upkeepPreview, reportOpen, combatMight, leadershipCap, fatiguePenalty, exhausted, ownedCount,
+    moveInfo, move, attemptInfo, attackInfo, attackStart, battleView, battleRoll, battleRetreat, battleClose, ownedSelectable, kingRingHeld, unitMoveInfo, unitMove, detachInfo, detach, pickUpInfo, pickUp, buildInfo, build, BUILD_ORDER, unitsList, hasBoat, garrisonTarget, houses, encounterStart, encounterView, encounterChoose, fightRoll, fightRetreat, encounterClose, chooseReward, chooseResource, busy, xpInfo, spendXP, XP_OPTS, chance, statVal, endTurn, beginTurn, setPick, restInfo, rest, shopKind, buySupply, inn, hireInfo, hire, gearOffer, buyGear, marketSell, marketBuy, hiredHere, witsTotal, playerColor, structHere, BUYABLE, useInfo, use, defenseInfo, upkeepPreview, reportOpen, combatMight, leadershipCap, fatiguePenalty, exhausted, ownedCount,
     ME, isMP, playerLabel, labelOf, colorOf, playersView, rivals, mustPass, setupView, slotCoords, placeTile, placeStruct, autoDraft, canHome,
-    allied, diploInfo, trade, ally, breakAlliance, pvpDef, defenderChoice, defRetreatTiles, isCity, defBonus,
+    diploInfo, trade, skipStruct, ringAll, pvpDef, defenderChoice, defRetreatTiles, isCity, defBonus,
     rareOfferHere, buyRareInfo, buyRare, itemsView, hasItem, gearRare, scrollTargets, useScroll, useHorn, redrawInfo, redraw, kingModeCheck,
     _forceRare(arr) { forcedRare.push.apply(forcedRare, arr); },
     _withPlayer(i, fn) { return withPlayer(i, fn); },

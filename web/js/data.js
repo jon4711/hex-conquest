@@ -115,7 +115,7 @@ window.HCData = (function () {
     // Milestone 2
     homeGold: 1, foodDropPerTurn: 1, hungerDamage: 1, hungerStacks: true,   // Food 0 and Water 0 each cost 1 Health per upkeep
     restFatigue: 2, restAP: 1,
-    kingAttackBonus: 3, emptyDefense: 4, ringTroops: 4, refillEveryTurns: 2, // king rolls 1d6+3; empty tile defends 4; ring refills every 2 turns
+    kingAttackBonus: 3, kingReclaimBonus: 7, emptyDefense: 4, ringTroops: 4, refillEveryTurns: 2, // king rolls 1d6+3; empty tile defends 4; ring refills every 2 turns
     heroAloneLosesHealth: true, herbHeal: 2,
     // Milestone 3: the town shop (all prices in whole gold, straight from the rulebook)
     structureDefense: 2,                                   // any tile with a structure is +2 harder to take

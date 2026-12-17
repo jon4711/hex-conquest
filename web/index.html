@@ -240,7 +240,7 @@
   </div>
   <!-- Milestone 8: trade and alliances -->
   <div id="modal-trade" class="overlay hidden" style="z-index:2150">
-    <div class="panel trade"><h2 id="tr-title">Trade &amp; alliances</h2><div id="tr-body"></div><div id="tr-msg" class="shop-msg"></div>
+    <div class="panel trade"><h2 id="tr-title">Trade</h2><div id="tr-body"></div><div id="tr-msg" class="shop-msg"></div>
       <div class="row"><button id="btn-trade-close" class="big ghost">Close</button></div></div>
   </div>
   <!-- Milestone 8: pick a town (Scroll of Return) -->
@@ -261,21 +261,21 @@
         <li>Entering unowned land draws a card from the 36-card mission deck. Attempting it costs <b>2 AP</b>. Checks are 2d6 + a stat (combat: + Might + 1 per soldier) against the card's number: 7 Easy, 10 Moderate, 14 Hard.</li>
         <li>Easy fights are one roll. Moderate and Hard fights go in <b>rounds</b>: each miss costs soldiers first (1, or 2 on Hard), then Health. Between rounds, press on or retreat.</li>
         <li><b>Soldiers</b>: leave soldiers on a tile you own and they become a <b>unit</b> with 2 AP a turn (from next turn). Units entering unclaimed land fight a garrison: 1d6 + soldiers vs 7. Won tiles get an <b>unexplored</b> marker; your hero's first visit plays its mission for the reward only. Soldiers alone can't take Ruins or cities.</li>
-        <li><b>The king</b>: attack a ring tile from a tile you hold (2 AP): 2d6 + Might + soldiers vs 14 (+1 Forest/Hills/Mountain). Each hit removes 1 troop; misses cost 2 soldiers. Take all 6 ring tiles, or take one and attack the fortress the same turn (punch-through): 20 + 2 per ring tile he still holds, from a ring tile you hold, with 5+ soldiers.</li>
+        <li><b>The king</b>: attack a ring tile from a tile you hold (2 AP): 2d6 + Might + soldiers vs 14 (+1 Forest/Hills/Mountain). Each hit removes 1 troop; misses cost 2 soldiers. A ring tile you take is yours. Only when one player holds all 6 ring tiles can the king be attacked, from a ring tile you hold, with 5+ soldiers: a flat 20. If your hero falls in the king fight, the king takes all six ring tiles back. If you retreat from it, the king starts taking his ring back: at the end of each of your turns he attacks one of your ring tiles (2d6 + 7, a Hard battle); if he wins he puts 1 troop there, which refills to 4 on the every-2-rounds refill. This goes on until he has all six back or is beaten.</li>
         <li><b>Win</b>: overthrow the king and hold at least 19 of the 36 tiles. If your hero reaches 0 Health, the game is lost.</li>
         <li><b>Build</b> (1 AP + resources, on your hero's tile): House, Boat, Bridge, Watchtower, Mine, Lumber camp, Fortress.</li>
         <li><b>XP</b>: Easy 1, Moderate 2, Hard 3. Spend 3 XP to raise a stat by 1 or unlock Pathfinder (no extra AP on rough terrain).</li>
         <li>At 4+ Fatigue you take −1 on rolls. At full Fatigue you can’t move or fight.</li>
-        <li><b>End Turn</b>: the king’s ring attacks your tiles next to it, then upkeep runs: every tile you own produces 1 resource, your home town pays 1 gold, and Food drops by 1. At 0 Food or 0 Water you lose 1 Health each upkeep.</li>
+        <li><b>End Turn</b>: the king’s ring attacks your tiles next to it, then upkeep runs: every tile you own produces 1 resource (setup towns and campsites only from your second upkeep), your home town pays 1 gold, and Food drops by 1. At 0 Food or 0 Water you lose 1 Health each upkeep.</li>
         <li><b>Rest</b> at your home town, a town or a campsite (1 AP): Water and Food back to full, −2 Fatigue.</li>
         <li>You start with a home town, 2 more towns and 3 campsites (look for the flag in your colour). They are yours from the start and have no mission. Any tile with a building is +2 harder for the king to take.</li>
         <li><b>Towns</b> have a shop (free, 0 AP): water, food, herbs, the inn (2 gold: uses your rest, clears all Fatigue), soldiers (3 gold, up to 2 per town per turn), gear in two tiers, and a market. <b>Campsites</b> sell only water and food.</li>
         <li><b>Heroes</b>: pick one of 8 pre-made heroes (class ability + personal twist), or make your own (class, name, portrait, 2 bonus points; class ability only). Saved heroes stay on this device and start every game fresh.</li>
         <li><b>Heroes who join you</b> (Rhea Flint, Kael Ashen, Dara Voss) are second heroes with 3 AP a turn and their own gauges. Tap a portrait at the top of the sidebar (or the hero on the board) to switch. Gold and the stockpile are shared. If a joined hero falls, they leave the game; only your starting hero’s death ends it.</li>
-        <li><b>Setup</b>: choose 1–6 players, the board and how to win. Drafting: tiles go down one at a time next to a hex already on the board (the fortress starts it). The six around the fortress are the king’s ring. Your first tile off the ring (not Ruins or River) is your home town. Then each player places 2 towns and 3 campsites on unowned tiles (not the ring, the fortress or Ruins). Solo: 6 tiles at a time.</li>
+        <li><b>Setup</b>: choose 1–6 players, the board and how to win. Drafting: tiles go down one at a time next to a hex already on the board (the fortress starts it). The six around the fortress are the king’s ring. Your first tile off the ring (not Ruins or River) is your home town. Then each player places 2 towns and 3 campsites on unowned tiles (not the ring, the fortress or Ruins). Solo: 6 tiles at a time. While placing towns and campsites you may skip a placement. Setup towns and campsites start producing at your second upkeep.</li>
         <li><b>Pass and play</b>: hand the device over when the cover screen asks. On your turn the king’s ring attacks only your tiles. Your first turn has no upkeep.</li>
         <li><b>Rivals</b>: attack a rival’s tile next to your hero (2 AP). Empty: one roll vs 7 + its defense. Guarded: both sides roll (2d6 + Might + soldiers + defense for a hero; 1d6 + soldiers + defense for soldiers alone), ties to the defender unless you are a Warrior; the loser of a round loses 1. A city (any town) needs 5+ soldiers and is a 16+ fight with 2 losses per miss. A defender who loses a round may hold or retreat. Units alone may attack only empty rival tiles.</li>
-        <li><b>Trade &amp; alliances</b>: when your hero and theirs are each in one of their own towns, open the shop to trade or ally. Allies can’t attack each other; breaking an alliance takes effect at the start of your next turn.</li>
+        <li><b>Trade</b>: on your turn, open the Menu and choose Trade to trade gold and resources with any other player, wherever you are. The other player confirms the trade. Alliances and betrayals are made in person.</li>
         <li><b>Elimination</b>: if a starting hero dies in a multiplayer game, that player is out and their tiles become unowned. <b>Win modes</b>: default (king + 19 tiles), become king (still hold the fortress at the start of your next turn), or all 36 tiles.</li>
         <li><b>Rare items</b>: entering one of your towns, roll 1d6 — on a 6 a rare item is for sale that visit (15 gold). Hard missions and missions on Ruins can also turn one up (1d6: 6).</li>
         <li>The game saves on this device after every action. <b>Continue</b> on the title screen picks up where you left off.</li>
@@ -290,6 +290,7 @@
       <h2>Menu</h2>
       <div class="menu">
         <button id="btn-menu-resume" class="big primary">Back to the game</button>
+        <button id="btn-menu-trade" class="big hidden">Trade with another player</button>
         <button id="btn-menu-help" class="big ghost">How to Play</button>
         <button id="btn-menu-title" class="big ghost">Title screen (game is saved)</button>
         <button id="btn-menu-restart" class="big danger">Start over</button>

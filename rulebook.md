@@ -101,6 +101,10 @@ Draw **6 tiles** at a time. You must place all 6 before you draw the next 6. The
 
 After all 36 tiles are laid, each player places **2 more towns** and **3 campsites** on unowned tiles that are not the king’s fortress, not a ring tile, and not Ruins. Those five tiles, plus your home town, start as yours and have no mission.
 
+While placing towns and campsites, a player may choose to **skip** a placement at any time, at any player count. A placement is also skipped automatically if no legal tile is left. Placing your home town cannot be skipped.
+
+The extra towns and campsites placed at setup do not produce at your first upkeep. They start producing at your **second upkeep**.
+
 ---
 
 ## Heroes
@@ -219,7 +223,7 @@ You may take actions in any order, and you may switch back and forth between you
 - A joined extra hero has up to **3 AP** this turn.
 - When your hero enters a tile nobody owns, draw a mission card. Complete it to claim the tile.
 - Attacks, building, and resting use their normal AP costs (see Movement & Action Points).
-- Shopping, trading, and making alliances are free when you are in a town.
+- Shopping is free when you are in a town. Trading is free: open the Menu and choose Trade (see Diplomacy).
 
 ### 3. King’s attack
 
@@ -266,7 +270,7 @@ Rangers ignore the extra +1 AP cost when entering Forest or Hills (Fatigue still
 - **Build:** 1 AP, plus the required resources.
 - **Rest** in a town or camp: 1 AP. A free rest restores Water and Food to full and removes 2 Fatigue.
 - **A night at the inn** (in a town): 2 gold, uses the 1 AP rest, restores Water and Food to full, and clears all Fatigue.
-- **Shopping and hiring** in a town: free (0 AP). Trading and making alliances in a town are also free.
+- **Shopping and hiring** in a town: free (0 AP). Trading with another player from the Menu is also free.
 
 ### Survival costs while moving and fighting
 
@@ -334,7 +338,7 @@ Combat numbers are approved as a starting point and may be tuned in playtesting.
 | Medium / Moderate | 10 |
 | Hard (including the king’s ring tiles) | 14 (ring tiles are 14+) |
 | City or fortress | 16+, and a minimum of 5 soldiers |
-| The king | 20, +2 per ring tile the king still holds |
+| The king | 20 (only after one player holds all 6 ring tiles) |
 
 A city is any tile that already has a Town on it. Only the hero, with at least 5 soldiers, can lead an attack on a city.
 
@@ -457,29 +461,25 @@ The king is a **fixed boss**, not a player.
 - His troops occupy the **6 tiles** around the fortress (the ring). Those tiles are gold.
 - A full ring tile has **4 troops**.
 - Ring tiles are hard fights (**14+**).
-- After every 2 full rounds (each player has taken 2 turns), the king **refills** his ring troops to 4 on every ring tile he still holds. A ring tile you have taken stays yours and is not refilled.
+- After every 2 full rounds (each player has taken 2 turns), the king **refills** his ring troops to 4 on every ring tile he still holds. A ring tile you have taken belongs to the player who took it and is not refilled while that player holds it.
 - At the end of every player’s turn, each ring tile the king still holds **attacks** each adjacent tile that player owns (see Turn Sequence). This is meant to push you to build a real army before you approach. The final showdown should be deliberate.
 
 ### Approaching the king
 
-You may attack the fortress only from a tile you own that touches it, and you need at least 5 soldiers. The challenge is **20 + 2** per ring tile the king still holds.
+The king cannot be attacked until **one player holds all 6 ring tiles**. Then you may attack the fortress from a ring tile you hold, and you need at least 5 soldiers. The challenge is a flat **20**.
 
-You can get there in either of these ways:
-
-- Hold all 6 ring tiles at the same time, then attack the fortress.
-- Take 1–2 ring tiles and attack the fortress on that same turn (the punch-through).
+- If your hero falls (loses) in the king fight, the king automatically gets all six ring tiles back, with 4 troops each.
+- If you retreat from the king fight, the king starts taking his ring back. At the end of each of your turns, the king attacks one of the ring tiles you hold with a Hard battle (2d6 + 7 against the tile's defense; ties go to the defender). If the king wins, he puts 1 troop on that tile, and it refills to 4 on the every-2-rounds refill. This continues until the king has all six ring tiles back or is beaten.
 
 ---
 
 ## Diplomacy
 
-Players may fight each other, form **temporary alliances**, and **trade**.
+Players may fight each other and **trade**. Alliances and betrayals are made between players in person; the game does not track them.
 
-### Trade and alliances
+### Trade
 
-Two players who are each in a town may trade any resources, gold, or goods at amounts they agree on, and may declare an alliance. Trading and making alliances are free when you are in a town.
-
-Allies cannot attack each other until one player announces the alliance is broken, which takes effect at the start of that player’s next turn.
+On your turn, at any time, open the **Menu** and choose **Trade**. You may trade gold and stockpiled resources with any other player, wherever either of you is. You set what each side gives, and the other player confirms the trade on the pass-and-play screen. Trading is free.
 
 ### Player-versus-player combat
 
@@ -511,7 +511,7 @@ Solo play uses the same rules, with these setup and pressure differences:
 
 - There is **no AI rival**. The board itself, and the king, are the opponent. Every tile has its own challenge.
 - Draft **6 tiles at a time**, and place all 6 before drawing the next 6 (6 hands total). Each new tile must sit next to a hex already on the board.
-- Your first tile is your home town. After the board is full, place 2 more towns and 3 campsites, as in multiplayer.
+- Your first tile is your home town. After the board is full, place 2 more towns and 3 campsites, as in multiplayer. You may skip a town or campsite placement.
 - At the end of each of your turns, the king’s ring attacks your adjacent owned tiles, then you go to the next upkeep.
 - The king refills his ring troops after every 2 of your turns, on every ring tile he still holds.
 - There is no extra turn limit. The ring attacks are the solo pressure.

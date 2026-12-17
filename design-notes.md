@@ -348,3 +348,19 @@ Judgment calls (where the rulebook was silent or loose):
 15. **Ready-made board.** The M1–M7 pre-laid board is kept as a solo option ("Ready-made board") and is what the older automated checks use (?board=quick). Draft is the default.
 16. **Colours and heroes are unique per game.** The setup screen greys out a taken colour or hero.
 
+
+---
+# Jon's review (December 16, 2026) — save v9
+
+1. **Ring and king.** Troop hits still take ring tiles, and a fallen ring tile belongs to the player who took it. Every 2 rounds the king refills the ring tiles he holds (damaged ones back to 4). **Punch-through is removed.** The king can be attacked only when one player holds all six ring tiles, from a ring tile that player holds, with 5+ soldiers, and the fight is a flat **20**.
+2–3. Punch-through and the old "leftover / leaderless ring troops" wording are gone from the rules, the side panel and the code.
+4a. **Losing the king fight** (the attacking hero falls, 0 Health) gives the king all six ring tiles back at 4 troops each.
+4b. **Retreating from the king fight** starts a reclaim. At the end of each of that player's turns the king attacks one ring tile that player holds, picked at random, with a Hard battle. A win puts **exactly 1 troop** on the tile; tiles reclaimed earlier go back to 4 on the every-2-rounds refill (a tile reclaimed on a refill turn keeps its 1 until the next refill). It continues until the king holds all six again or is beaten. Beating the king ends any reclaim.
+   - *Judgment:* "Hard battle" = the king rolls 2d6 + 7 (average 14) against the tile's normal defense (occupied: 2d6 + defense bonuses − fatigue; empty: flat 4 + bonuses). Ties go to the defender. Soldiers stationed on a reclaimed tile are removed, and any hero standing there falls back to a neighboring tile (their own if possible).
+   - *Judgment:* the king's normal end-of-turn ring attacks still happen, so a reclaimed ring tile can also take a neighboring ring tile back the usual way.
+15. **Slower start.** The extra towns and campsites placed at setup (marked in the save) produce nothing at a player's first upkeep and start at their **second upkeep**. Home town gold and tiles claimed in play produce as before.
+21. **No formal alliances.** Alliance state, the "both heroes in their own towns" rule and break timing are removed; old saves drop their alliances on load. **Trade** is a Menu option on your turn (multiplayer only): trade gold and stockpiled resources with any other player, wherever either hero is, and the other player confirms on the pass-and-play screen. Alliances and betrayals happen in person.
+   - *Judgment:* trade covers gold and stockpiled resources only, the same things that could be traded before; gear and rare items are not included.
+23. **Skip a placement.** While placing towns and campsites, any player may skip a placement at any time, at any player count. The automatic skip when no legal tile is left stays.
+   - *Judgment:* skipping applies to town and campsite placements only, not to laying board tiles (all 36 must go down) and not to a required home-town placement.
+- Save format is **v9**. A v8 save upgrades: alliances removed, reclaim list added, owned setup towns and campsites marked so the delayed production applies. Older versions upgrade through the same steps.

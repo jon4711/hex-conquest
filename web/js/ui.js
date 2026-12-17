@@ -492,7 +492,6 @@
   }
   function shortReason(r) {
     if (/at least 5 soldiers/.test(r)) return "City: 5 soldiers";
-    if (/Allies|ally’s tile/.test(r)) return "Ally";
     if (/rival’s tile/.test(r)) return "Rival";
     if (/A city/.test(r)) return "City";
     if (/Defended/.test(r)) return "Defended";
@@ -511,7 +510,7 @@
     if (unit) { renderUnitPanel(); return; }
     const k = selected || h.pos, t = S.tiles[k], T = D.TERRAIN[t.t];
     const here = k === h.pos, mine = t.owner === G.ME(), rival = !!t.owner && t.owner !== "king" && !mine;
-    let owner = mine ? '<span style="color:' + pc().halo + '">Yours</span>' : t.owner === "king" ? '<span style="color:' + R.kingColor + '">King’s troops</span>' : rival ? '<span style="color:' + ownerCol(t.owner).halo + '">' + G.labelOf(t.owner) + (G.allied(t.owner, G.ME()) ? " (your ally)" : " (rival)") + "</span>" : "Unclaimed";
+    let owner = mine ? '<span style="color:' + pc().halo + '">Yours</span>' : t.owner === "king" ? '<span style="color:' + R.kingColor + '">King’s troops</span>' : rival ? '<span style="color:' + ownerCol(t.owner).halo + '">' + G.labelOf(t.owner) + " (rival)</span>" : "Unclaimed";
     if (t.t === "fortress" && !t.owner) owner = '<span style="color:' + R.kingColor + '">The king</span>';
     if (t.t === "fortress" && t.owner === "king") owner = '<span style="color:' + R.kingColor + '">The king</span>';
     const traits = [];
@@ -529,8 +528,8 @@
         '<button id="btn-open-mission" class="primary">' + (G.busy() ? "Back to the mission" : ai.ok ? "Attempt mission (2 AP)" : "View mission") + "</button>" +
         (G.redrawInfo().ok ? '<button id="btn-redraw" class="sm">Redraw (Sage’s Lens)</button>' : "");
     }
-    if (t.owner === "king" && t.ring === 1) html += '<div class="bad">Ring troops: ' + t.troops + "." + (S.kingDown ? " Leaderless: no more attacks." : " Each turn it attacks your tiles next to it.") + "</div>";
-    if (t.t === "fortress" && !S.kingDown && t.owner !== G.ME()) html += '<div class="bad">The king: challenge ' + R.kingTarget + " + " + R.kingPerRing + " per ring tile he holds (" + G.kingRingHeld() + ") = " + (R.kingTarget + R.kingPerRing * G.kingRingHeld()) + ". Attack from a ring tile you hold, with " + R.kingMinSoldiers + "+ soldiers, after taking all 6 or taking one this turn.</div>";
+    if (t.owner === "king" && t.ring === 1) html += '<div class="bad">Ring troops: ' + t.troops + "." + " Each turn it attacks your tiles next to it." + "</div>";
+    if (t.t === "fortress" && !S.kingDown && t.owner !== G.ME()) html += '<div class="bad">The king: challenge ' + R.kingTarget + ". Attack from a ring tile you hold, with " + R.kingMinSoldiers + "+ soldiers, once you hold all 6 ring tiles." + ((S.reclaim || []).includes(G.ME()) ? " The king is taking his ring back: at the end of each of your turns he attacks one of your ring tiles." : "") + "</div>";
     if (!here && (rival || (!t.owner && (t.s === "home" || t.s === "town")))) { // Milestone 8: a rival's tile or an unowned city
       const ai = G.attackInfo(k);
       if (ai.ok) {
@@ -809,7 +808,7 @@
     $("bt-art").src = T.img;
     $("bt-title").textContent = king ? "The king’s fortress" : "Ring fight — the king’s " + T.name;
     const pp = v.parts;
-    $("bt-sub").textContent = king ? (pp.ring ? "Challenge " + pp.base + " + " + pp.ring + " (" + (pp.ring / R.kingPerRing) + " ring tile" + (pp.ring / R.kingPerRing === 1 ? "" : "s") + " he still holds) = " + v.target : "Challenge " + v.target + " (you hold all 6 ring tiles)") + ". One hit overthrows him."
+    $("bt-sub").textContent = king ? "Challenge " + v.target + " (you hold all 6 ring tiles). One hit overthrows him. If you retreat, the king starts taking his ring back; if your hero falls here, he takes all six ring tiles back."
       : "Challenge " + pp.base + (pp.terrain ? " + " + pp.terrain + " terrain" : "") + " = " + v.target + ". Each hit removes 1 troop; take the last and the tile is yours.";
     $("bt-troops").innerHTML = king ? "" : "Troops " + '<span class="tpips">' + Array.from({ length: Math.max(v.troopsStart, v.troops) }, (_, i) => '<i class="' + (i < v.troops ? "on" : "") + '"></i>').join("") + "</span> <b>" + v.troops + "</b> left";
     const last = v.rolls[v.rolls.length - 1];
@@ -824,7 +823,7 @@
     const ban = $("bt-banner");
     if (done) {
       ban.className = "banner " + (done.end === "won" ? "win" : "lose");
-      ban.textContent = done.end === "won" ? (king ? "The king is overthrown!" : "The tile is yours!") : done.end === "retreated" ? "You broke off the attack." : S.over ? "You have fallen." : "Defeated.";
+      ban.textContent = done.end === "won" ? (king ? "The king is overthrown!" : "The tile is yours!") : done.end === "retreated" ? (king ? "You fell back from the fortress. The king starts taking his ring back." : "You broke off the attack.") : king && done.end === "lost" ? "Your hero fell fighting the king: the king takes back all six ring tiles." : S.over ? "You have fallen." : "Defeated.";
       $("bt-gains").innerHTML = done.gains.map(g => '<li class="ok">' + escapeHtml(g) + "</li>").concat(done.losses.map(g => '<li class="bad">' + escapeHtml(g) + "</li>")).join("");
     } else { ban.className = "banner hidden"; $("bt-gains").innerHTML = ""; }
     $("btn-battle-roll").classList.toggle("hidden", !!done); $("btn-battle-roll").disabled = !v.canRoll;
@@ -851,6 +850,7 @@
       const out = { held: "Held.", lost: "Tile lost!", soldier: "−1 soldier.", health: "−1 Health.", armor: "Your armor blocked the loss." }[a.result];
       return '<div class="rep-row ' + cls + '"><b>' + a.from + " → " + yours + a.tile + "</b>: " + out + '<div class="math">King 1d6+3: ' + a.king.die + "+3 = " + a.king.total + " vs " + def + (a.king.total === a.defense ? " (a tie: the defender wins)" : "") + "</div></div>";
     }).join("") : '<div class="muted">' + (rep.start ? "The game begins." : "None of " + yours + "tiles touch the king’s ring, so nothing attacked.") + "</div>";
+    if (rep.reclaim) { const rc = rep.reclaim; $("rep-attacks").innerHTML += '<div class="rep-row ' + (rc.kingWins ? "hit" : "held") + '"><b>The king tries to reclaim the ' + rc.tile + ' ring tile</b>: ' + (rc.kingWins ? "taken back — 1 troop there until the next refill." : "Held.") + '<div class="math">King 2d6+7: ' + rc.king.dice[0] + "+" + rc.king.dice[1] + "+7 = " + rc.king.total + " vs " + (rc.occupied ? "2d6" + (rc.bonus ? "+" + rc.bonus : "") + (rc.penalty ? "−1" : "") + ": " + rc.dice[0] + "+" + rc.dice[1] + (rc.bonus ? "+" + rc.bonus : "") + (rc.penalty ? "−1" : "") + " = " : "empty tile: flat ") + rc.defense + (rc.king.total === rc.defense ? " (a tie: the defender wins)" : "") + "</div></div>"; }
     const up = rep.upkeep;
     if (!up) { $("rep-upkeep").innerHTML = rep.first && !S.over ? '<div class="muted">' + (rep.mp ? rep.to + "’s" : "Your") + " first turn: no upkeep yet.</div>" + (rep.refill ? '<div class="rep-row muted">The king’s ring is back to full strength (' + R.ringTroops + " troops each).</div>" : "") : '<div class="muted">No upkeep — the game is over.</div>'; }
     else {
@@ -865,6 +865,7 @@
       up.hunger.forEach(x => h += '<div class="rep-row hit">' + escapeHtml(x) + "</div>");
       (up.gone || []).concat(rep.fell || []).forEach(n => h += '<div class="rep-row hit">' + escapeHtml(n) + " has fallen and leaves the game.</div>");
       if (up.refill) h += '<div class="rep-row muted">The king’s ring is back to full strength (' + R.ringTroops + " troops each).</div>";
+      if (up.late) h += '<div class="rep-row muted">Setup towns and campsites start producing at your second upkeep (' + up.late + ' waiting).</div>';
       if (!up.production.length && !S.pendingUpkeep.length) h = '<div class="rep-row muted">No tiles produced anything.</div>' + h;
       $("rep-upkeep").innerHTML = h;
       document.querySelectorAll("#rep-upkeep button[data-tile]").forEach(b => b.onclick = () => { G.setPick(b.dataset.tile, b.dataset.opt); showReport(); });
@@ -980,7 +981,8 @@
     const left = G.party().filter(x => x.ap > 0);
     if (left.length) confirmBox("End your turn?", left.length > 1 || !left[0].active ? left.map(x => x.name + ": " + x.ap + " AP").join(" · ") + " left." : "You still have " + S.hero.ap + " AP left.", go); else go();
   };
-  $("btn-menu").onclick = () => overlay("modal-menu", true);
+  $("btn-menu").onclick = () => { const S = G.state; $("btn-menu-trade").classList.toggle("hidden", !(S && G.isMP() && !S.setup && !S.over && G.diploInfo(S.players.findIndex((x, i) => i !== S.cur && !x.eliminated)).ok)); overlay("modal-menu", true); };
+  $("btn-menu-trade").onclick = () => { overlay("modal-menu", false); openTrade(); };
   $("btn-menu-resume").onclick = () => overlay("modal-menu", false);
   $("btn-menu-help").onclick = () => { overlay("modal-menu", false); overlay("modal-help", true); };
   $("btn-menu-title").onclick = () => { overlay("modal-menu", false); title(); };
@@ -1070,10 +1072,10 @@
       html += "<p>Place <b>" + name + "</b> on a glowing tile.</p><p class=\"small muted\">Unowned tiles only — not the fortress, a ring tile or Ruins. " + (v.mp ? "Each player places 2 towns and 3 campsites, in turn." : "You place 2 towns and 3 campsites.") + " They start as yours and have no mission. " + v.left + " placement" + (v.left > 1 ? "s" : "") + " left.</p>";
     }
     html += '<ol class="sp-log">' + S.log.slice(0, 5).map(l => "<li>" + escapeHtml(l.msg) + "</li>").join("") + "</ol>";
-    html += '<div class="row"><button id="btn-setup-menu" class="big ghost">Menu</button></div>';
+    html += '<div class="row">' + (v.phase === "structs" && v.kind !== "home" ? '<button id="btn-skip-place" class="big">Skip this placement</button>' : "") + '<button id="btn-setup-menu" class="big ghost">Menu</button></div>';
     sp.innerHTML = html;
     sp.querySelectorAll(".htile").forEach(b => b.onclick = () => { handSel = +b.dataset.i; renderSetup(); });
-    $("btn-setup-menu").onclick = () => overlay("modal-menu", true);
+    $("btn-setup-menu").onclick = () => overlay("modal-menu", true); wireSkip();
     if (v.phase === "tiles" && v.mp && coverSeat !== v.seat && $("modal-cover").classList.contains("hidden")) showCover(v);
   }
   function showCover(v) {
@@ -1099,7 +1101,7 @@
   function renderM8Side() {
     const S = G.state, mp = G.isMP(), pr = $("players-row");
     pr.classList.toggle("hidden", !mp);
-    if (mp) pr.innerHTML = G.playersView().map(p => '<div class="pchip' + (p.cur ? " cur" : "") + (p.eliminated ? " out" : "") + '" id="pchip-' + p.i + '" style="--c:' + D.COLORS[p.color].hex + '" title="' + escAttr(p.name) + '"><span class="dot"></span><b>' + p.label + "</b> " + (p.eliminated ? "out" : p.tiles + " tiles") + (p.ally ? ' <span class="ally">' + (p.breaking ? "ally (ending)" : "ally") + "</span>" : "") + "</div>").join("");
+    if (mp) pr.innerHTML = G.playersView().map(p => '<div class="pchip' + (p.cur ? " cur" : "") + (p.eliminated ? " out" : "") + '" id="pchip-' + p.i + '" style="--c:' + D.COLORS[p.color].hex + '" title="' + escAttr(p.name) + '"><span class="dot"></span><b>' + p.label + "</b> " + (p.eliminated ? "out" : p.tiles + " tiles") + "</div>").join("");
     const h = S.hero, items = G.itemsView(), rareGear = ["weapon", "armor", "trinket"].map(s => h.gear[s]).filter(x => x && x.rare);
     const ir = $("items-row"), show = items.length || rareGear.length || h.horn;
     ir.classList.toggle("hidden", !show);
@@ -1165,13 +1167,11 @@
     const S = G.state, o = G.rareOfferHere(), t = S.tiles[S.hero.pos], town = t.owner === G.ME() && (t.s === "home" || t.s === "town");
     let html = "";
     if (o) html += '<div class="rare-offer">' + miniRare(o.id) + '<div><b>A rare item is for sale this visit</b><br>' + D.RARE[o.id].name + " · " + R.rarePrice + ' gold<br><button id="btn-rare-view" class="primary">Look at it</button></div></div>';
-    if (G.isMP() && town) html += '<div class="diplo-btn"><button id="btn-diplo" class="big">Trade &amp; alliances</button><span class="muted small">Free in a town. The other player needs a hero in one of their own towns.</span></div>';
     box.innerHTML = html; box.classList.toggle("hidden", !html);
     const rv = $("btn-rare-view"); if (rv) rv.onclick = () => openRare(o.id, "shop");
-    const dp = $("btn-diplo"); if (dp) dp.onclick = () => openTrade();
   }
 
-  // ----- trade and alliances -----
+  // ----- trade (from the menu) -----
   let trade = null; // { i, give: {}, get: {}, asking }
   const TRADE_KEYS = ["gold", "lumber", "stone", "ore", "gems", "herbs", "food", "water"];
   const trLabel = k => k === "gold" ? "Gold" : D.RES_LABEL[k];
@@ -1180,9 +1180,8 @@
     const S = G.state, me = S.cur;
     let html = '<div class="tr-players">' + G.playersView().filter(p => !p.cur).map(p => {
       const d = G.diploInfo(p.i);
-      return '<div class="tr-p" style="--c:' + D.COLORS[p.color].hex + '"><span class="dot"></span><b>' + p.label + "</b> " + escapeHtml(p.name) + (p.eliminated ? " · out" : p.ally ? " · <b>ally</b>" + (p.breaking ? " (ending)" : "") : "") +
-        '<div class="tr-acts">' + (d.ok ? '<button id="btn-tr-with-' + p.i + '" data-i="' + p.i + '" class="sm primary">Trade</button>' + (d.allied ? "" : '<button id="btn-ally-' + p.i + '" data-i="' + p.i + '" class="sm">Declare alliance</button>') : '<span class="muted small">' + d.reason + "</span>") +
-        (p.ally && !p.breaking ? '<button id="btn-break-' + p.i + '" data-i="' + p.i + '" class="sm danger">Break alliance</button>' : "") + "</div></div>";
+      return '<div class="tr-p" style="--c:' + D.COLORS[p.color].hex + '"><span class="dot"></span><b>' + p.label + "</b> " + escapeHtml(p.name) + (p.eliminated ? " · out" : "") +
+        '<div class="tr-acts">' + (d.ok ? '<button id="btn-tr-with-' + p.i + '" data-i="' + p.i + '" class="sm primary">Trade</button>' : '<span class="muted small">' + d.reason + "</span>") + "</div></div>";
     }).join("") + "</div>";
     if (trade) {
       const them = S.players[trade.i], th = them.st.hero, mh = S.hero;
@@ -1194,14 +1193,14 @@
     }
     $("tr-body").innerHTML = html; $("tr-msg").textContent = msg || "";
     $("tr-body").querySelectorAll("[id^=btn-tr-with-]").forEach(b => b.onclick = () => { trade = { i: +b.dataset.i, give: {}, get: {}, asking: false }; renderTrade(""); });
-    $("tr-body").querySelectorAll("[id^=btn-ally-]").forEach(b => b.onclick = () => { const r = G.ally(+b.dataset.i); renderTrade(r.ok ? G.state.log[0].msg : r.reason); render(); });
-    $("tr-body").querySelectorAll("[id^=btn-break-]").forEach(b => b.onclick = () => { const r = G.breakAlliance(+b.dataset.i); renderTrade(r.ok ? G.state.log[0].msg : r.reason); render(); });
     $("tr-body").querySelectorAll("[data-side]").forEach(b => b.onclick = () => { const s = b.dataset.side, k = b.dataset.k; trade[s][k] = Math.max(0, (trade[s][k] || 0) + +b.dataset.d); trade.asking = false; renderTrade(""); });
     const pp = $("btn-tr-propose"); if (pp) pp.onclick = () => { trade.asking = true; renderTrade(""); };
     const ag = $("btn-tr-agree"); if (ag) ag.onclick = () => { const r = G.trade(trade.i, trade.give, trade.get); if (r.ok) trade = null; renderTrade(r.ok ? G.state.log[0].msg : r.reason); render(); if (!$("modal-shop").classList.contains("hidden")) renderShop(); };
     const dc = $("btn-tr-decline"); if (dc) dc.onclick = () => { trade.asking = false; renderTrade("Declined."); };
   }
-  $("btn-trade-close").onclick = () => { overlay("modal-trade", false); if (!$("modal-shop").classList.contains("hidden")) renderShop(); render(); };
+  $("btn-trade-close").onclick = () => { overlay("modal-trade", false); render(); };
+  // skip placement button (review 23)
+  function wireSkip() { const b = $("btn-skip-place"); if (b) b.onclick = () => { const r = G.skipStruct(); if (!r.ok) { toast(r.reason); return; } if (!G.state.setup) { $("setup-panel").classList.add("hidden"); buildBoard(); render(); if (G.reportOpen()) showReport(); return; } render(); }; }
 
   // ----- a fight against a rival (or an unowned city) -----
   function renderPvp(v, animate) {

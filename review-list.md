@@ -1,5 +1,7 @@
 # Hex Conquest — review list for Jon
 
+**Jon's decisions (Dec 16, 2026):** 1 changed (no punch-through; the king can be attacked only when one player holds all 6 ring tiles; flat 20); 2-3 removed; 4 changed (loss: the king gets all six back; retreat: the king reclaims one of that player's ring tiles at the end of each of their turns with a Hard battle, 1 troop); 5-14 kept (6 recruit classes and 9 twists as written); 15 changed (setup towns and camps produce from the second upkeep); 16-20 and 22 kept; 21 changed (no formal alliances; Trade in the Menu); 23 changed (any player may skip a placement at any time). See the end of design-notes.md.
+
 The most important rule calls made while building, across all milestones. None of these changed a number in the rulebook; each fills a gap or reads a loose line. Full detail is in design-notes.md. Items marked ★ are the ones most likely to change how the game feels.
 
 ## The king and the ring (M6)

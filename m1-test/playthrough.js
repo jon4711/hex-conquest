@@ -4,7 +4,7 @@ const SHOTS3 = '/workspace/hex-conquest/screenshots-m3/';
 require('fs').mkdirSync(SHOTS3, { recursive: true });
 const URL = 'http://127.0.0.1:8765/?board=quick'; // M8: the earlier checks use the ready-made board (the draft is tested in GAME 8)
 const BASE = 'http://127.0.0.1:8765/';
-const CUR_V = 8; // save version (Milestone 8)
+const CUR_V = 9; // save version (review changes)
 (async () => {
   const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
   const p = await b.newPage({ viewport: { width: 1920, height: 1080 } });
@@ -312,9 +312,14 @@ const CUR_V = 8; // save version (Milestone 8)
   await newGameColor('purple');
   await endTurn(true);
   const repP = await txt('#modal-report');
-  check('report: pick buttons for the two mountains and the desert camp', (await p.evaluate(() => document.querySelectorAll('#rep-upkeep .pickrow').length)) === 3, repP);
+  check('first upkeep: the setup towns and campsites do not produce yet (no pick buttons), only the home plains and home gold', (await p.evaluate(() => document.querySelectorAll('#rep-upkeep .pickrow').length)) === 0 && /second upkeep \(5 waiting\)/.test(repP), repP);
   await begin(); s = await st();
-  check('upkeep: +3 Food (3 plains), +2 stone (2 mountains), +1 gold desert, +1 gold home = gold 5', s.stock.food === 3 && s.stock.stone === 2 && s.gold === 5 && s.owned === 6, s);
+  check('first upkeep: +1 Food (home plains), +1 gold home = gold 4, no stone yet', s.stock.food === 1 && !s.stock.stone && s.gold === 4 && s.owned === 6, s);
+  await endTurn(true);
+  const repP2 = await txt('#modal-report');
+  check('second upkeep: pick buttons for the two mountains and the desert camp', (await p.evaluate(() => document.querySelectorAll('#rep-upkeep .pickrow').length)) === 3, repP2);
+  await begin(); s = await st();
+  check('second upkeep: +3 Food (3 plains; 4 stocked with the first upkeep’s 1), +2 stone (2 mountains), +1 gold desert, +1 gold home = gold 6', s.stock.food === 4 && s.stock.stone === 2 && s.gold === 6 && s.owned === 6, s);
   await p.evaluate(() => { const h = HCGame.state.hero; h.gear.armor = { n: 2 }; HCGame.state.tiles['-3,1'].soldiers = 2; HCGame.save(); });
   await tap('3,0'); await p.waitForTimeout(250);
   check('stationed soldiers on a town tile show the soldiers piece with their count', await p.evaluate(() => { const e = document.getElementById('soldiers--3,1'); return !!e && e.querySelector('.count').textContent === '2'; }));
@@ -486,7 +491,7 @@ const CUR_V = 8; // save version (Milestone 8)
   await newGameColor('green');
   await p.evaluate(() => { const h = HCGame.state.hero; h.soldiers = 4; h.stock.lumber = 20; h.stock.stone = 20; h.stock.ore = 10; h.ap = 5; HCGame.save(); });
   await tap('0,3'); await p.waitForTimeout(200);
-  check('new games are the current save version with the M5 tile fields', await p.evaluate(() => HCGame.state.v === 8 && HCGame.state.tiles['0,3'].p === null && HCGame.state.tiles['0,3'].uap === 0));
+  check('new games are the current save version with the M5 tile fields', await p.evaluate(() => HCGame.state.v === 9 && HCGame.state.tiles['0,3'].p === null && HCGame.state.tiles['0,3'].uap === 0));
   // --- leave and take soldiers ---
   await p.click('#btn-leave-1'); let t5 = await T5('0,3'); s = await st();
   check('Leave 1: party 3, a 1-soldier unit on the home town with 0 AP this turn', s.soldiers === 3 && t5.soldiers === 1 && t5.uap === 0, [s, t5]);
@@ -634,7 +639,7 @@ const CUR_V = 8; // save version (Milestone 8)
   const setup6 = async (extra) => { await p.evaluate(x => { const S = HCGame.state, h = S.hero; ['0,2', '-1,2'].forEach(k => { S.tiles[k].owner = 'player'; S.tiles[k].mission = null; });
       h.pos = '0,2'; h.ap = 4; h.soldiers = 8; h.fatigue = 0; h.health = h.healthMax; h.water = h.waterMax; h.food = 7; if (h.gear) h.gear.armor = null; Object.assign(h, x || {}); HCGame.save(); }, extra || null); await reenter(); };
   await newGameColor('green'); await setup6();
-  check('new games are the current save version with the king fields', await p.evaluate(() => { const S = HCGame.state; return S.v === 8 && S.kingDown === null && S.battle === null && JSON.stringify(S.ringTaken) === '{}' && Array.isArray(S.hero.items); }));
+  check('new games are the current save version with the king fields', await p.evaluate(() => { const S = HCGame.state; return S.v === 9 && S.kingDown === null && S.battle === null && JSON.stringify(S.ringTaken) === '{}' && Array.isArray(S.hero.items); }));
   let ai6 = await AI('0,1');
   check('ring tile 0,1 (Desert): attack allowed from a tile you hold next to it, need 14, 4 troops, 2 losses per miss', ai6.ok && ai6.target === 14 && ai6.troops === 4 && ai6.loss === 2 && ai6.boat === 0, ai6);
   const far6 = await AI('0,0'); const fortTer = await p.evaluate(() => HCGame.attackInfo('-1,0').target);
@@ -691,7 +696,7 @@ const CUR_V = 8; // save version (Milestone 8)
     const inter = (r1, r2) => Math.max(0, Math.min(r1.right, r2.right) - Math.max(r1.left, r2.left)) * Math.max(0, Math.min(r1.bottom, r2.bottom) - Math.max(r1.top, r2.top));
     return { countHit: inter(a, c), cover: inter(a, b) / (a.width * a.height), a: [a.left, a.top, a.width, a.height].map(Math.round), b: [b.left, b.top, b.width, b.height].map(Math.round), c: [c.left, c.top, c.width, c.height].map(Math.round) }; });
   check('unexplored marker is not hidden behind the soldiers piece or its count', ov.countHit === 0 && ov.cover < 0.35, ov);
-  // --- punch-through: take a ring tile, then attack the king the same turn ---
+  // --- review: no punch-through — the king can be attacked only when one player holds all 6 ring tiles, flat 20 ---
   await p.evaluate(() => { const S = HCGame.state, h = S.hero; S.tiles['-1,1'].owner = 'king'; S.tiles['-1,1'].troops = 4; S.tiles['-1,1'].soldiers = 0; S.tiles['-1,1'].unexplored = false; S.tiles['1,2'].soldiers = 0; S.tiles['1,2'].unexplored = false; S.ringTaken = {};
     h.pos = '0,2'; h.ap = 4; h.soldiers = 8; h.fatigue = 0; h.health = h.healthMax; HCGame.save(); }); await reenter();
   s = await st(); const xp0 = s.xp;
@@ -703,28 +708,46 @@ const CUR_V = 8; // save version (Milestone 8)
   await p.click('#btn-battle-close'); await p.waitForTimeout(300);
   if (await p.isVisible('#modal-mission')) { const b0 = await p.$('#btn-choose-gold'); check('Desert ring tile: choose its resource (Gold or gems)', !!b0); if (b0) await b0.click(); await p.waitForTimeout(200); }
   ai6 = await AI('0,0');
-  check('punch-through: the king may be attacked this turn, need 20 + 2 × 5 ring tiles = 30', ai6.ok && ai6.king && ai6.target === 30 && (await p.evaluate(() => HCGame.kingRingHeld())) === 5, ai6);
-  const blk6 = await p.evaluate(() => { const S = HCGame.state, h = S.hero, out = {}; h.soldiers = 4; out.few = HCGame.attackInfo('0,0').reason; h.soldiers = 8;
-    const rt = S.ringTaken; S.ringTaken = {}; out.noPunch = HCGame.attackInfo('0,0').reason; S.ringTaken = rt; return out; });
-  check('the king fight needs 5 soldiers, and all 6 ring tiles or a ring tile taken this turn', /at least 5 soldiers/.test(blk6.few) && /Hold all 6 ring tiles/.test(blk6.noPunch), blk6);
+  check('no punch-through: holding 1 ring tile (taken this turn) the king cannot be attacked', !ai6.ok && /Hold all 6 ring tiles to attack the king/.test(ai6.reason), ai6);
   await tap('0,0'); await p.waitForTimeout(300);
-  check('fortress panel: Attack the king (2 AP)', (await p.isVisible('#btn-attack')) && /Attack the king/.test(await txt('#btn-attack')) && !(await p.isDisabled('#btn-attack')));
-  await p.click('#btn-attack'); await p.waitForTimeout(300);
+  check('fortress panel: the attack button is disabled until all 6 ring tiles are held', (await p.isVisible('#btn-attack')) && await p.isDisabled('#btn-attack') && /challenge 20\./.test(await txt('#tile-panel')), await txt('#tile-panel'));
+  const blk6 = await p.evaluate(() => { const S = HCGame.state, h = S.hero, out = {};
+    Object.values(S.tiles).filter(t => t.ring === 1).forEach(t => { t.owner = 'player'; t.troops = 0; });
+    h.soldiers = 4; out.few = HCGame.attackInfo('0,0').reason; h.soldiers = 8; const i = HCGame.attackInfo('0,0'); out.ok = i.ok; out.target = i.target;
+    S.tiles['1,0'].owner = 'p2'; out.rival = HCGame.attackInfo('0,0').reason; S.tiles['1,0'].owner = 'player'; HCGame.save(); return out; });
+  check('all 6 ring tiles held: the king may be attacked, flat 20; needs 5 soldiers; a rival holding one ring tile blocks it', /at least 5 soldiers/.test(blk6.few) && blk6.ok && blk6.target === 20 && /Hold all 6/.test(blk6.rival), blk6);
+  await reenter();
+  // retreat from the king fight: the king starts taking his ring back
+  await p.evaluate(() => { HCGame.state.hero.ap = 4; HCGame.state.hero.fatigue = 0; HCGame.save(); });
+  await tap('0,0'); await p.waitForTimeout(300); await p.click('#btn-attack'); await p.waitForTimeout(300);
   await force([1, 1]); await p.click('#btn-battle-roll'); await p.waitForTimeout(300);
   s = await st(); v6 = await B6();
   check('king fight miss: −2 soldiers, the king still stands', s.soldiers === 6 && v6.status === 'pressing' && (await p.evaluate(() => HCGame.state.kingDown === null)), [s, v6]);
-  await p.evaluate(() => { HCGame.state.hero.stats.might = 20; HCGame.save(); }); // test-only boost so a forced roll can reach 30
+  await p.click('#btn-battle-retreat'); await p.waitForTimeout(200);
+  check('retreating from the king fight starts the reclaim', (await B6()).done.end === 'retreated' && (await p.evaluate(() => (HCGame.state.reclaim || []).includes('player'))));
+  await p.click('#btn-battle-close'); await p.waitForTimeout(300);
+  await p.evaluate(() => { HCGame.state.hero.ap = 0; HCGame.save(); });
+  // end of turn: king 1+1+7 = 9 vs empty ring tile flat 4 (+terrain) -> reclaimed with 1 troop
+  await force([1, 1]); await endTurn(false);
+  const repRc = await txt('#modal-report');
+  const rc1 = await p.evaluate(() => { const S = HCGame.state, rc = S.turnReport.reclaim; return { rc, t: rc && S.tiles[rc.key], ring: Object.values(S.tiles).filter(t => t.ring === 1 && t.owner === 'king').length }; });
+  check('end of turn after a retreat: the king attacks one of your ring tiles and takes it back with 1 troop', rc1.rc && rc1.rc.kingWins && rc1.t.owner === 'king' && rc1.t.troops === 1 && /reclaim/.test(repRc), [rc1, repRc]);
+  await begin();
+  // the king fight lost (hero falls): all six ring tiles go back to the king
+  await p.evaluate(() => { const S = HCGame.state; Object.values(S.tiles).filter(t => t.ring === 1).forEach(t => { t.owner = 'player'; t.troops = 0; }); S.hero.pos = '0,1'; S.hero.ap = 4; S.hero.fatigue = 0; S.hero.soldiers = 5; S.hero.health = 1; S.hero.gear.armor = null; HCGame.save(); }); await reenter();
+  await tap('0,0'); await p.waitForTimeout(300); await p.click('#btn-attack'); await p.waitForTimeout(300);
+  for (let i = 0; i < 4 && !(await p.evaluate(() => HCGame.state.battle.done)); i++) { await force([1, 1]); await p.click('#btn-battle-roll'); await p.waitForTimeout(300); }
+  const kl = await p.evaluate(() => { const S = HCGame.state; return { over: S.over, end: S.battle.done && S.battle.done.end, king: Object.values(S.tiles).filter(t => t.ring === 1 && t.owner === 'king' && t.troops === 4).length, reclaim: S.reclaim }; });
+  check('losing the king fight (the hero falls): the king gets all six ring tiles back at 4 troops', kl.over === 'dead' && kl.end === 'lost' && kl.king === 6 && kl.reclaim.length === 0, kl);
+  // fresh game: overthrow the king holding all six
+  await newGameColor('green'); await setup6();
+  await p.evaluate(() => { const S = HCGame.state, h = S.hero; Object.values(S.tiles).filter(t => t.ring === 1).forEach(t => { t.owner = 'player'; t.troops = 0; }); h.pos = '0,1'; h.ap = 4; h.soldiers = 8; h.fatigue = 0; h.stats.might = 20; HCGame.save(); }); await reenter();
+  await tap('0,0'); await p.waitForTimeout(300); await p.click('#btn-attack'); await p.waitForTimeout(300);
   await force([6, 6]); await p.click('#btn-battle-roll'); await p.waitForTimeout(400);
   const kd6 = await p.evaluate(() => { const S = HCGame.state; return { down: S.kingDown, fort: S.tiles['0,0'].owner, pos: S.hero.pos, over: S.over, owned: HCGame.ownedSelectable() }; });
   check('one hit overthrows the king: fortress yours, hero moves in, no win yet with fewer than 19 tiles', kd6.down && kd6.fort === 'player' && kd6.pos === '0,0' && kd6.over === null && kd6.owned < 19, kd6);
   await p.click('#btn-battle-close'); await p.waitForTimeout(300);
   check('no game-over screen yet; the status line says to hold 19', !(await p.isVisible('#modal-over')) && /hold 19/i.test(await p.innerText('#side')), await p.innerText('#side'));
-  await p.evaluate(() => { const S = HCGame.state; S.tiles['1,0'].troops = 2; S.hero.pos = '0,1'; HCGame.save(); });
-  await p.click('#btn-end'); await p.waitForTimeout(200); if (await p.isVisible('#btn-confirm-yes')) await p.click('#btn-confirm-yes'); await p.waitForTimeout(250);
-  const repK6 = await txt('#modal-report');
-  await begin(); await begin().catch(() => {});
-  check('with the king down, the leaderless ring never attacks or refills', /nothing attacked/i.test(repK6) && (await RT('1,0')).troops === 2 && (await RT('1,0')).owner === 'king', repK6.slice(0, 300));
-  check('a king-held ring tile can still be attacked after the king falls', (await p.evaluate(() => { const S = HCGame.state; S.hero.pos = '0,0'; S.hero.ap = 4; S.hero.fatigue = 0; return HCGame.attackInfo('1,0'); })).ok);
   // --- reach 19 tiles: the victory screen ---
   await p.evaluate(() => { const S = HCGame.state; const free = Object.keys(S.tiles).sort().filter(k => S.tiles[k].owner === null && S.tiles[k].t !== 'fortress' && S.tiles[k].ring !== 1);
     while (HCGame.ownedSelectable() < 18) { const k = free.shift(); S.tiles[k].owner = 'player'; S.tiles[k].mission = null; } HCGame.save(); });
@@ -740,7 +763,7 @@ const CUR_V = 8; // save version (Milestone 8)
   await p.screenshot({ path: SHOTS6 + '03-win-screen.png' });
   await p.click('#btn-over-new'); await p.waitForTimeout(300);
   check('"New Game" from the victory screen goes to the hero intro', await p.evaluate(() => document.getElementById('screen-intro').classList.contains('active')));
-  // --- the all-six route: no punch-through needed, need 20 ---
+  // --- the all-six route: need 20 ---
   await newGameColor('green'); await setup6();
   ai6 = await p.evaluate(() => { const S = HCGame.state; Object.values(S.tiles).filter(t => t.ring === 1).forEach(t => { t.owner = 'player'; t.troops = 0; }); S.hero.pos = '0,1'; return HCGame.attackInfo('0,0'); });
   check('holding all 6 ring tiles: the king may be attacked any turn, need 20', ai6.ok && ai6.target === 20, ai6);
@@ -777,7 +800,7 @@ const CUR_V = 8; // save version (Milestone 8)
   await newGameColor('green');
   await p.evaluate(() => { const S = JSON.parse(localStorage.getItem('hexconquest.save.v1')); S.v = 5; delete S.kingDown; delete S.ringTaken; delete S.battle; delete S.hero.items; localStorage.setItem('hexconquest.save.v1', JSON.stringify(S)); });
   await reenter();
-  check('M5 save upgraded to the current version: king fields added', await p.evaluate(() => { const S = HCGame.state; return S.v === 8 && S.kingDown === null && S.battle === null && JSON.stringify(S.ringTaken) === '{}' && Array.isArray(S.hero.items); }));
+  check('M5 save upgraded to the current version: king fields added', await p.evaluate(() => { const S = HCGame.state; return S.v === 9 && S.kingDown === null && S.battle === null && JSON.stringify(S.ringTaken) === '{}' && Array.isArray(S.hero.items); }));
   console.log('M6 screenshots written to ' + SHOTS6);
 
   // ================= GAME 7: Milestone 7 — heroes, custom heroes, recruits, resume =================
@@ -919,6 +942,7 @@ const CUR_V = 8; // save version (Milestone 8)
 
   // ================= GAME 8: the full game — setup draft, pass-and-play, rivals, trade, alliances, elimination, win modes, rare items =================
   const SHOTS8 = '/workspace/hex-conquest/screenshots-m8/';
+  const SHOTSR = '/workspace/hex-conquest/screenshots-review/'; require('fs').mkdirSync(SHOTSR, { recursive: true });
   require('fs').mkdirSync(SHOTS8, { recursive: true });
   const ev = (fn, arg) => p.evaluate(fn, arg);
   const closeOverlays = async () => { await ev(() => document.querySelectorAll('.overlay').forEach(o => o.classList.add('hidden'))); };
@@ -1084,33 +1108,22 @@ const CUR_V = 8; // save version (Milestone 8)
   const u3 = await ev(a => HCGame.unitMoveInfo(a.X, a.Z, 2).reason, A);
   check('a unit takes an empty rival tile (1d6 + soldiers vs 7) but can’t attack a guarded one', u1.ok && u1.rival && u1.target === 7 && u2.taken && u2.owner === 'player' && u2.sold === 2 && /Defended/.test(u3), [u1, u2, u3]);
 
-  // --- trade and alliances ---
+  // --- review 21: trade from the menu, any time on your turn; no formal alliances ---
   await mpGame(['brynn', 'lira']);
-  await ev(() => { const S = HCGame.state, b = S.players[1].st.hero; S.hero.pos = S.home; S.hero.gold = 6; b.pos = S.players[1].st.home; b.stock.lumber = 2; HCGame.save(); }); await reenter();
-  await p.click('#btn-shop'); await p.waitForTimeout(200);
-  check('in your town the shop offers trade and alliances', await p.isVisible('#btn-diplo'));
-  await p.click('#btn-diplo'); await p.waitForTimeout(200);
+  await ev(() => { const S = HCGame.state, b = S.players[1].st.hero; S.hero.gold = 6; b.stock.lumber = 2;
+    const away = Object.keys(S.tiles).find(k => S.tiles[k].owner !== 'player' && !S.tiles[k].s && S.tiles[k].ring !== 1 && S.tiles[k].t !== 'fortress'); S.hero.pos = away; b.pos = away; HCGame.save(); }); await reenter();
+  await p.click('#btn-menu'); await p.waitForTimeout(200);
+  check('the menu offers Trade in a multiplayer game, even with both heroes away from any town', await p.isVisible('#btn-menu-trade'));
+  await p.click('#btn-menu-trade'); await p.waitForTimeout(200);
+  check('the trade window has no alliance buttons', (await p.isVisible('#btn-tr-with-1')) && !(await p.$('#btn-ally-1')) && !(await p.$('#btn-break-1')) && !/alliance/i.test(await txt('#modal-trade')));
   await p.click('#btn-tr-with-1'); await p.click('#tr-give-gold-plus'); await p.click('#tr-give-gold-plus'); await p.click('#tr-get-lumber-plus');
   await p.click('#btn-tr-propose');
   check('the other player is asked to agree', /Blue, do you agree/.test(await txt('#tr-body')));
+  await p.screenshot({ path: SHOTSR + '01-trade-menu.png' });
   await p.click('#btn-tr-agree'); await p.waitForTimeout(200);
-  const tr = await ev(() => { const S = HCGame.state, b = S.players[1].st.hero; return { g: S.hero.gold, l: S.hero.stock.lumber || 0, bg: b.gold, bl: b.stock.lumber }; });
-  check('trade at agreed amounts: 2 gold for 1 lumber', tr.g === 4 && tr.l === 1 && tr.bg === 5 && tr.bl === 1, tr);
-  await p.click('#btn-ally-1'); await p.waitForTimeout(150);
-  const al = await ev(() => HCGame.allied('player', 'p2'));
-  await p.click('#btn-trade-close'); await p.click('#btn-shop-close');
-  const away = await ev(() => { const S = HCGame.state, b = S.players[1].st.hero, k = HCGame.neighbors(S.players[1].st.home).find(n => S.tiles[n].owner !== 'p2' || !S.tiles[n].s); const keep = b.pos; b.pos = k; const r = HCGame.diploInfo(1).reason; b.pos = keep; return r; });
-  check('alliance declared; trading needs the partner’s hero in one of their own towns', al && /no hero in one of their towns/.test(away), [al, away]);
-  A = await arena();
-  const aa = await ev(a => HCGame.attackInfo(a.X).reason, A);
-  check('allies can’t attack each other', /Allies can’t attack/.test(aa), aa);
-  await ev(() => HCGame.breakAlliance(1));
-  const br1 = await ev(() => HCGame.allied('player', 'p2'));
-  await ev(() => { const S = HCGame.state; S.turnReport = null; HCGame.endTurn(); S.turnReport = null; });
-  const br2 = await ev(() => HCGame.allied('player', 'p2'));
-  await ev(() => { const S = HCGame.state; HCGame.endTurn(); S.turnReport = null; HCGame.save(); });
-  const br3 = await ev(() => HCGame.allied('player', 'p2'));
-  check('breaking an alliance takes effect at the start of the breaker’s next turn', br1 && br2 && !br3, [br1, br2, br3]);
+  const tr = await ev(() => { const S = HCGame.state, b = S.players[1].st.hero; return { g: S.hero.gold, l: S.hero.stock.lumber || 0, bg: b.gold, bl: b.stock.lumber, alliances: S.alliances }; });
+  check('trade at agreed amounts: 2 gold for 1 lumber; no alliance state in the save', tr.g === 4 && tr.l === 1 && tr.bg === 5 && tr.bl === 1 && tr.alliances === undefined, tr);
+  await p.click('#btn-trade-close');
 
   // --- elimination ---
   await mpGame(['garrick', 'lira']);
@@ -1223,7 +1236,7 @@ const CUR_V = 8; // save version (Milestone 8)
   await ev(() => { const S = JSON.parse(localStorage.getItem('hexconquest.save.v1')); S.v = 7; ['players', 'cur', 'start', 'pid', 'home', 'round', 'mode', 'alliances', 'rareDeck', 'rareOffer', 'kingBy', 'setup'].forEach(f => delete S[f]); localStorage.setItem('hexconquest.save.v1', JSON.stringify(S)); });
   await reenter();
   const mg8 = await ev(() => { const S = HCGame.state; return { v: S.v, n: S.players.length, pid: S.pid, home: S.home, deck: S.rareDeck.length, mode: S.mode, color: S.players[0].color }; });
-  check('a Milestone 7 save upgrades to v8: one player, the home town, the 12-card rare deck, the default win mode', mg8.v === 8 && mg8.n === 1 && mg8.pid === 'player' && mg8.home === '0,3' && mg8.deck === 12 && mg8.mode === 'default' && mg8.color === 'white', mg8);
+  check('a Milestone 7 save upgrades to the current version: one player, the home town, the 12-card rare deck, the default win mode', mg8.v === CUR_V && mg8.n === 1 && mg8.pid === 'player' && mg8.home === '0,3' && mg8.deck === 12 && mg8.mode === 'default' && mg8.color === 'white', mg8);
   // solo draft: 6 at a time
   await p.goto(BASE); await ev(() => localStorage.clear()); await p.reload(); await p.waitForTimeout(250);
   await p.click('#btn-new'); await p.click('#btn-begin'); await p.waitForTimeout(500);
@@ -1235,6 +1248,55 @@ const CUR_V = 8; // save version (Milestone 8)
   const sd2 = await ev(() => { const S = HCGame.state; return { setup: S.setup, turn: S.turn, owned: Object.values(S.tiles).filter(t => t.owner === 'player').map(t => t.s).sort().join(), rep: !!(S.turnReport && S.turnReport.open), pos: S.hero.pos === S.home }; });
   check('solo draft done: home town + 2 towns + 3 campsites, turn 1, hero at home', sd2.setup === null && sd2.turn === 1 && sd2.owned === 'camp,camp,camp,home,town,town' && !sd2.rep && sd2.pos, sd2);
   console.log('M8 screenshots written to ' + SHOTS8);
+
+  // ================= REVIEW CHANGES =================
+  // skip placement, any player count, any time in the towns/camps phase
+  await p.goto(BASE); await ev(() => localStorage.clear()); await p.reload(); await p.waitForTimeout(250);
+  await p.click('#btn-new'); await p.click('#btn-begin'); await p.waitForTimeout(400);
+  await ev(() => { let g = 0; while (HCGame.state.setup.phase === 'tiles' && g++ < 60) { const v = HCGame.setupView(); let hi = 0, slot = v.slots[0]; if (!v.hasHome) { const ok = v.slots.find(k => v.hand.some(x => HCGame.canHome(k, x))); if (ok) { slot = ok; hi = v.hand.findIndex(x => HCGame.canHome(ok, x)); } } HCGame.placeTile(hi, slot); } });
+  await reenter();
+  const sk0 = await ev(() => ({ kind: HCGame.setupView().kind, btn: !!document.getElementById('btn-skip-place') }));
+  check('solo setup, towns phase: a "Skip this placement" button is shown', sk0.kind === 'town' && sk0.btn && await p.isVisible('#btn-skip-place'), sk0);
+  await p.screenshot({ path: SHOTSR + '02-skip-placement.png' });
+  await p.click('#btn-skip-place'); await p.waitForTimeout(200);
+  const sk1 = await ev(() => ({ qi: HCGame.state.setup.qi, towns: Object.values(HCGame.state.tiles).filter(t => t.s === 'town').length }));
+  check('skipping moves on to the next placement without placing anything', sk1.qi === 1 && sk1.towns === 0, sk1);
+  await ev(() => HCGame.autoDraft()); await reenter();
+  const sk2 = await ev(() => Object.values(HCGame.state.tiles).filter(t => t.owner === 'player').map(t => t.s).sort().join());
+  check('after one skip the solo player starts with home + 1 town + 3 campsites', sk2 === 'camp,camp,camp,home,town', sk2);
+  await p.goto(URL); await p.waitForTimeout(250);
+  // a home-town placement can't be skipped
+  // reclaim stops when the king is beaten; reclaimed tile refills to 4
+  await newGameColor('blue');
+  await ev(() => { const S = HCGame.state; Object.values(S.tiles).filter(t => t.ring === 1).forEach(t => { t.owner = 'player'; t.troops = 0; }); S.hero.pos = '0,1'; S.hero.soldiers = 8; HCGame.save(); }); await reenter();
+  await ev(() => { HCGame.attackStart('0,0'); HCGame._forceDice([1, 1]); HCGame.battleRoll(); HCGame.battleRetreat(); HCGame.battleClose(); HCGame.save(); });
+  const rcl = [];
+  let rOk = true, rSteps = 0;
+  for (let i = 0; i < 12; i++) {
+    if ((await ev(() => HCGame.state.reclaim.length)) === 0) break;
+    const before = await ev(() => Object.keys(HCGame.state.tiles).filter(k => HCGame.state.tiles[k].ring === 1 && HCGame.state.tiles[k].owner === 'king'));
+    const held = await ev(() => Object.values(HCGame.state.tiles).filter(t => t.ring === 1 && t.owner === 'player').length);
+    const rc = await ev(() => { const S = HCGame.state; S.turnReport = null; S.hero.food = 9; S.hero.water = 9; HCGame._forceDice([6, 6]); HCGame.endTurn(); const rep = S.turnReport && S.turnReport.reclaim; S.turnReport = null; HCGame.save(); return rep ? { key: rep.key, win: rep.kingWins, troops: S.tiles[rep.key].troops, owner: S.tiles[rep.key].owner } : null; });
+    rSteps++;
+    // each of the retreating player's turns: one of their ring tiles is attacked, and a win leaves exactly 1 troop on it (older ones may refill)
+    if (held > 0 && (!rc || !rc.win || before.includes(rc.key) || rc.owner !== 'king' || rc.troops !== 1)) rOk = false;
+    rcl.push(rc ? [rc.key, rc.win, rc.troops].join(':') : 'none');
+  }
+  check('after a retreat the king attacks one of your ring tiles each turn and a win puts exactly 1 troop there, until he has all six', rOk && rSteps >= 1 && (await ev(() => Object.values(HCGame.state.tiles).filter(t => t.ring === 1 && t.owner === 'king').length)) === 6 && (await ev(() => HCGame.state.reclaim.length)) === 0, { rcl, rSteps });
+  let ref = false; for (let i = 0; i < 3 && !ref; i++) { await ev(() => { const S = HCGame.state; S.turnReport = null; HCGame.endTurn(); S.turnReport = null; HCGame.save(); }); ref = await ev(() => Object.values(HCGame.state.tiles).filter(t => t.ring === 1).every(t => t.troops === 4)); }
+  check('reclaimed ring tiles refill to 4 on the every-2-rounds refill', ref);
+  // ring & king state screenshot: hero holds all six, fortress attackable at 20
+  await newGameColor('blue');
+  await ev(() => { const S = HCGame.state; Object.values(S.tiles).filter(t => t.ring === 1).forEach(t => { t.owner = 'player'; t.troops = 0; }); S.hero.pos = '0,1'; S.hero.soldiers = 6; S.hero.ap = 3; HCGame.save(); }); await reenter();
+  await tap('0,0'); await p.waitForTimeout(300);
+  await p.screenshot({ path: SHOTSR + '03-ring-and-king.png' });
+  check('fortress panel shows a flat 20 and lets you attack with all 6 ring tiles held', /challenge 20\./.test(await txt('#tile-panel')) && !(await p.isDisabled('#btn-attack')), await txt('#tile-panel'));
+  // v8 save -> v9
+  await ev(() => { const S = JSON.parse(localStorage.getItem('hexconquest.save.v1')); S.v = 8; S.alliances = [{ a: 'player', b: 'p2' }]; delete S.reclaim; localStorage.setItem('hexconquest.save.v1', JSON.stringify(S)); });
+  await reenter();
+  const mg9 = await ev(() => { const S = HCGame.state; return { v: S.v, al: S.alliances, rc: S.reclaim }; });
+  check('a v8 save upgrades to v9: alliances dropped, reclaim list added', mg9.v === 9 && mg9.al === undefined && Array.isArray(mg9.rc), mg9);
+  console.log('review screenshots written to ' + SHOTSR);
 
   await p.setViewportSize({ width: 1280, height: 720 }); await p.waitForTimeout(200);
   console.log('console errors/warnings:', JSON.stringify(errs));
